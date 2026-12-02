@@ -33,6 +33,21 @@ export async function resolveSourceFinding(id:string,action:'accept'|'dismiss'|'
   const {error}=await client.rpc('resolve_resource_source_finding',{p_finding_id:id,p_action:action,p_expected_proposed_fields:expected});
   if(error) throw new Error(error.message);
 }
+/** Published listings whose official page still matched on the last check (migration 0031). */
+export interface AwaitingConfirmation { resource_id:string; resource_name:string; checked_on:string; source_url:string|null }
+export async function loadAwaitingConfirmation():Promise<AwaitingConfirmation[]> {
+  const client=await requireSupabase();
+  const {data,error}=await client.rpc('resource_checks_awaiting_confirmation');
+  if(error) throw new Error(error.message);
+  return (data ?? []) as AwaitingConfirmation[];
+}
+/** Sets "Last verified" to the date each page was read. The database skips any listing edited since. */
+export async function confirmUnchangedChecks(ids:string[]):Promise<number> {
+  const client=await requireSupabase();
+  const {data,error}=await client.rpc('confirm_unchanged_resource_checks',{p_resource_ids:ids});
+  if(error) throw new Error(error.message);
+  return typeof data==='number'?data:0;
+}
 export function formatSourceValue(value:unknown):string {
   if(value===null || value===undefined || value==='') return 'Not recorded';
   if(typeof value==='boolean') return value?'Yes':'No';

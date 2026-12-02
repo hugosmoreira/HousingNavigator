@@ -14,6 +14,7 @@ describe('release-check configuration', () => {
     ]);
     expect(pkg.scripts['test:database'].split(' && ')).toEqual([
       'node scripts/testResourceSourceDatabase.mjs',
+      'node scripts/testScheduledSourceChecksDatabase.mjs',
       'node scripts/testResourcePublicationDatabase.mjs',
       'node scripts/testWaitlistSecurityDatabase.mjs',
       'node scripts/testAffordablePropertyLocationsDatabase.mjs',
