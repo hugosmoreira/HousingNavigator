@@ -191,6 +191,51 @@ The script does not write to the database. Do not commit credentials or baseline
 
 Do not deploy frontend before 0026. No scheduler is required.
 
+## Scheduled checks (migration 0031, December 2026)
+
+The same check now also runs on a schedule, so all published listings stay
+fresh without clicking through them one by one.
+
+- **What runs:** pg_cron calls `invoke_resource_source_check()` at minutes 7 and
+  37 of every hour. It POSTs to `check-resource-sources` with the
+  `x-internal-secret` header, the same secret the waitlist checker uses.
+- **What is checked:** `due_resource_source_checks()` returns at most two
+  published listings per run whose last readable comparison is older than
+  **14 days** (emergency shelter, rent assistance, eviction prevention) or
+  **30 days** (everything else). Never-checked listings go first, then the
+  oldest. Leases and retry delays from 0026 still apply, so a blocked page is
+  retried after a growing delay of up to one day. The caller cannot choose a
+  listing or a URL.
+- **What changes:** nothing public. Differences and closures become pending
+  findings in the same review list as the button. Listings whose page still
+  matches appear under **Page still matches**. **Mark N as checked** sets
+  "Last verified" to the date each page was read (Pacific time). The database
+  skips any listing edited after its check, any listing with a pending finding,
+  and any listing whose date is already that new. Then use **Refresh public
+  pages** so the static site shows the new dates.
+- **Capacity:** about 96 checks a day. About 190 listings need roughly 10 a day
+  in steady state; the first pass over never-checked listings takes about two
+  days. A page whose text has not changed since the last comparison is not sent
+  to the model again.
+
+### Deploying 0031 (after the PR is merged)
+
+1. Apply `0031_scheduled_resource_source_checks.sql` (SQL editor or Management
+   API, as with earlier migrations). It is additive. Without the Vault URL in
+   step 2, each tick logs a warning and does nothing.
+2. Create the Vault secret with the function URL:
+   `select vault.create_secret('https://<project-ref>.supabase.co/functions/v1/check-resource-sources', 'internal_source_check_fn_url', 'destination for the scheduled resource source checker');`
+3. Deploy the function: `supabase functions deploy check-resource-sources --no-verify-jwt`.
+   `INTERNAL_TRIGGER_SECRET` and `ANTHROPIC_API_KEY` are already set for the
+   waitlist checker. `RESOURCE_SOURCE_MODEL` can override the model.
+4. Confirm the job exists: `select jobname, schedule, active from cron.job;`
+   After the next tick, `select outcome, count(*) from resource_source_attempts where checked_at > now() - interval '1 hour' group by 1;`
+5. Deploy the frontend (normal Netlify release) for the **Page still matches**
+   section. Before 0031 is applied, that section is hidden and the rest of the
+   panel works as before.
+
+To pause the schedule: `select cron.unschedule('check-resource-sources');`
+
 ## Before publishing the pilot
 
 The [September 4 pre-publication review](RESOURCE_PILOT_PREPUBLICATION_REVIEW.md)

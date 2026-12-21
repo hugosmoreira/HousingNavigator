@@ -4,7 +4,8 @@ import { requireSupabase } from '../../lib/supabaseClient';
 import type { ResourceRow } from '../../services/data/dbTypes';
 import {
   checkResourceSource,resolveSourceFinding,formatSourceValue,SOURCE_FIELD_LABELS,
-  SOURCE_CHECK_PILOT_IDS,type SourceFinding,type SourceState,
+  SOURCE_CHECK_PILOT_IDS,loadAwaitingConfirmation,confirmUnchangedChecks,
+  type AwaitingConfirmation,type SourceFinding,type SourceState,
 } from '../resourceSourceChecks';
 
 interface Props { resources:ResourceRow[]; onResourcesChanged:()=>Promise<unknown> }
@@ -14,6 +15,8 @@ const safeSource=(value:string)=>/^https?:\/\//i.test(value)?value:undefined;
 export default function ResourceSourceCheckPanel({resources,onResourcesChanged}:Props) {
   const [findings,setFindings]=useState<SourceFinding[]>([]);
   const [states,setStates]=useState<SourceState[]>([]);
+  const [awaiting,setAwaiting]=useState<AwaitingConfirmation[]|null>(null);
+  const [confirmingAll,setConfirmingAll]=useState(false);
   const [target,setTarget]=useState('pilot');
   const [running,setRunning]=useState(false);
   const [busy,setBusy]=useState<string|null>(null);
@@ -31,7 +34,9 @@ export default function ResourceSourceCheckPanel({resources,onResourcesChanged}:
         .order('last_attempted_at',{ascending:false,nullsFirst:false}).limit(100),
     ]);
     if(reviewResult.error||stateResult.error) throw new Error('Source-check history is unavailable. Check that migration 0026 is deployed.');
-    if(mounted.current){setFindings(reviewResult.data as SourceFinding[]);setStates(stateResult.data as SourceState[]);}
+    // Before migration 0031 is deployed this list is simply unavailable; the rest of the panel still works.
+    const ready=await loadAwaitingConfirmation().catch(()=>null);
+    if(mounted.current){setFindings(reviewResult.data as SourceFinding[]);setStates(stateResult.data as SourceState[]);setAwaiting(ready);}
   },[]);
   useEffect(()=>{
     mounted.current=true;
@@ -59,6 +64,19 @@ export default function ResourceSourceCheckPanel({resources,onResourcesChanged}:
       await load().catch(()=>undefined);
     }finally{if(mounted.current)setRunning(false);}
   }
+  async function confirmAll(){
+    if(!awaiting?.length)return;
+    setBusy('confirm-all');setError(null);
+    try{
+      const count=await confirmUnchangedChecks(awaiting.map((item)=>item.resource_id));
+      const skipped=awaiting.length-count;
+      setNotice('Marked '+count+(count===1?' listing':' listings')+' as checked.'+
+        (skipped?' '+skipped+' changed since they were checked and were skipped.':'')+
+        ' Use Refresh public pages to update the dates on the public site.');
+      await Promise.all([load(),onResourcesChanged()]);
+    }catch(failure){setError(failure instanceof Error?failure.message:'Could not mark listings as checked.');}
+    finally{setBusy(null);setConfirmingAll(false);}
+  }
   async function resolve(finding:SourceFinding,action:'accept'|'dismiss'|'reviewed'){
     setBusy(finding.id);setError(null);
     try{await resolveSourceFinding(finding.id,action,finding.proposed_fields);await Promise.all([load(),onResourcesChanged()]);}
@@ -70,7 +88,7 @@ export default function ResourceSourceCheckPanel({resources,onResourcesChanged}:
     <div className="flex flex-wrap items-start justify-between gap-4">
       <div className="max-w-xl">
         <h2 className="text-lg font-bold">Check for resource updates</h2>
-        <p className="mt-1 text-sm text-on-surface-variant">Compare existing information with its official source. Only meaningful differences go to review. No schedule, automatic edits or new-resource discovery.</p>
+        <p className="mt-1 text-sm text-on-surface-variant">Published listings are compared with their official source automatically: shelter, rent and eviction help every 14 days, everything else every 30 days. You can also check one now. Only meaningful differences go to review. Nothing is edited without your approval.</p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <label className="text-sm">
@@ -90,6 +108,32 @@ export default function ResourceSourceCheckPanel({resources,onResourcesChanged}:
     </div>
     {notice&&<p role="status" className="mt-3 text-sm">{notice}</p>}
     {error&&<p role="alert" className="mt-3 rounded-lg bg-error/5 p-3 text-sm text-error">{error}</p>}
+    {awaiting!==null&&<div className="mt-4">
+      <h3 className="font-semibold text-sm">{awaiting.length?'Page still matches ('+awaiting.length+')':'No listings waiting to be marked as checked'}</h3>
+      {awaiting.length>0&&<>
+        <p className="mt-1 text-sm text-on-surface-variant">The official page still supports these listings. Marking them checked sets "Last verified" to the date the page was read. It does not confirm current funding or openings.</p>
+        <details className="mt-2 text-sm">
+          <summary className="cursor-pointer text-primary">Show listings</summary>
+          <ul className="mt-2 space-y-1">
+            {awaiting.map((item)=><li key={item.resource_id}>
+              <Link to={'/admin/resources/'+item.resource_id+'/edit'} className="font-medium text-primary">{item.resource_name}</Link>
+              {' '}· page read {item.checked_on}
+              {item.source_url&&safeSource(item.source_url)&&<>{' · '}<a href={safeSource(item.source_url)} target="_blank" rel="noreferrer noopener" className="text-primary">source ↗</a></>}
+            </li>)}
+          </ul>
+        </details>
+        {!confirmingAll
+          ?<button type="button" disabled={Boolean(busy)||running} onClick={()=>setConfirmingAll(true)}
+            className="mt-3 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-on-primary disabled:opacity-50">Mark {awaiting.length} as checked</button>
+          :<div role="group" aria-label="Confirm marking listings as checked" className="mt-3 rounded-lg border border-primary/30 bg-primary/5 p-3 text-sm">
+            <p>Set "Last verified" on {awaiting.length} {awaiting.length===1?'listing':'listings'} to the date each page was read? No other information changes. Any listing edited since its check is skipped.</p>
+            <div className="mt-3 flex flex-wrap gap-3">
+              <button type="button" disabled={Boolean(busy)||running} onClick={confirmAll} className="rounded-full bg-primary px-3 py-2 font-semibold text-on-primary disabled:opacity-50">{busy==='confirm-all'?'Saving…':'Confirm'}</button>
+              <button type="button" autoFocus disabled={Boolean(busy)} onClick={()=>setConfirmingAll(false)} className="px-3 py-2 font-semibold">Cancel</button>
+            </div>
+          </div>}
+      </>}
+    </div>}
     <div className="mt-4">
       <h3 className="font-semibold text-sm">{findings.length? 'Changes to review ('+Math.min(findings.length,200)+')':'No pending source-change findings'}</h3>
       {findings.length>200&&<p className="text-sm">Showing the first 200. Resolve findings to load more.</p>}
@@ -132,7 +176,7 @@ export default function ResourceSourceCheckPanel({resources,onResourcesChanged}:
     </div>
     <details className="mt-4 border-t border-surface-container-highest pt-3">
       <summary className="cursor-pointer text-sm font-semibold">Recent checks and source-access issues</summary>
-      <p className="mt-2 text-xs text-on-surface-variant">Fetch/comparison attempts are separate from human confirmation. Blocked sources are retried only after a delay and another button click. Up to 100 recent resources shown.</p>
+      <p className="mt-2 text-xs text-on-surface-variant">Fetch/comparison attempts are separate from human confirmation. Blocked sources are retried automatically after a growing delay (up to one day). Up to 100 recent resources shown.</p>
       {!states.length&&<p className="mt-2 text-sm">No source checks have run yet.</p>}
       {states.map((state)=><div key={state.resource_id} className="mt-3 border-t border-surface-container-highest pt-2 text-xs">
         <Link to={'/admin/resources/'+state.resource_id+'/edit'} className="font-semibold text-primary">{resources.find((r)=>r.id===state.resource_id)?.name??'View resource'}</Link>

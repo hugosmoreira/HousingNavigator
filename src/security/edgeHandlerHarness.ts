@@ -128,7 +128,7 @@ const transpiled = new Map<string, { source: string; output: string }>();
  * This is a deterministic Deno API adapter, not a security sandbox for hostile code.
  */
 export function loadEdgeHandler(
-  name: 'check-waitlist-status' | 'send-waitlist-alert' | 'unsubscribe-alerts',
+  name: 'check-waitlist-status' | 'send-waitlist-alert' | 'unsubscribe-alerts' | 'check-resource-sources',
   options: HarnessOptions = {},
 ) {
   const database = options.database ?? fakeDatabase();
@@ -152,15 +152,16 @@ export function loadEdgeHandler(
   };
   let uuidCount = 0;
   const randomUUID = vi.fn(() => `00000000-0000-4000-8000-${String(++uuidCount).padStart(12, '0')}`);
+  let handler: ((request: Request) => Promise<Response>) | undefined;
   const context = vm.createContext({
     Request, Response, Headers, URL, URLSearchParams, TextEncoder, TextDecoder,
-    ReadableStream, AbortController, setTimeout, clearTimeout,
+    ReadableStream, AbortController, AbortSignal, setTimeout, clearTimeout,
     fetch: fetchSpy,
     crypto: { subtle: webcrypto.subtle, randomUUID },
     console: { log: vi.fn(), warn: vi.fn(), error: vi.fn() },
-    Deno: { env: { get: (key: string) => env[key] }, resolveDns },
+    // Functions written with Deno.serve (instead of the std serve import) register here.
+    Deno: { env: { get: (key: string) => env[key] }, resolveDns, serve: (callback: typeof handler) => { handler = callback; } },
   });
-  let handler: ((request: Request) => Promise<Response>) | undefined;
   const modules = new Map<string, { exports: Record<string, unknown> }>();
   const load = (filename: string): Record<string, unknown> => {
     const cached = modules.get(filename);
