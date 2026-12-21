@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { collectInitialAssets, isMapEngineChunk, type ViteManifest } from './bundleBudget';
+import {
+  collectInitialAssets,
+  isListingsDataChunk,
+  isMapEngineChunk,
+  type ViteManifest,
+} from './bundleBudget';
 
 describe('bundle budget manifest traversal', () => {
   it('counts synchronous imports and excludes deferred route chunks', () => {
@@ -54,6 +59,27 @@ describe('bundle budget manifest traversal', () => {
       },
       'src/map/housingMap.ts': { file: 'assets/housingMap.js', imports: ['_maplibre.js'] },
       '_maplibre.js': { file: 'assets/maplibre.js', name: 'maplibre' },
+    };
+    expect(collectInitialAssets(manifest).javascript).toEqual(['assets/index.js']);
+  });
+
+  it('identifies only the named listings snapshot chunk as listings data', () => {
+    expect(isListingsDataChunk({ file: 'assets/listings-data-a1.js', name: 'listings-data' })).toBe(true);
+    // Rollup used to name the shared data chunk after one of its modules.
+    expect(isListingsDataChunk({ file: 'assets/waitlists-b2.js', name: 'waitlists' })).toBe(false);
+    expect(isListingsDataChunk({ file: 'assets/Waitlist-c3.js', src: 'src/pages/Waitlist.tsx' })).toBe(false);
+    expect(isListingsDataChunk({ file: 'assets/maplibre-d4.js', name: 'maplibre' })).toBe(false);
+  });
+
+  it('keeps the listings snapshot out of the first page load', () => {
+    const manifest: ViteManifest = {
+      'index.html': { file: 'assets/index.js', isEntry: true, dynamicImports: ['src/pages/Resources.tsx'] },
+      'src/pages/Resources.tsx': {
+        file: 'assets/Resources.js',
+        isDynamicEntry: true,
+        imports: ['_listings-data.js'],
+      },
+      '_listings-data.js': { file: 'assets/listings-data.js', name: 'listings-data' },
     };
     expect(collectInitialAssets(manifest).javascript).toEqual(['assets/index.js']);
   });
