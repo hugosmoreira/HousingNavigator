@@ -173,7 +173,7 @@ export function loadEdgeHandler(
   let handler: ((request: Request) => Promise<Response>) | undefined;
   const context = vm.createContext({
     Request, Response, Headers, URL, URLSearchParams, TextEncoder, TextDecoder,
-    ReadableStream, AbortController, setTimeout, clearTimeout,
+    ReadableStream, AbortController, AbortSignal, setTimeout, clearTimeout,
     fetch: fetchSpy,
     crypto: { subtle: webcrypto.subtle, randomUUID },
     console: { log: vi.fn(), warn: vi.fn(), error: vi.fn() },

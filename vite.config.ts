@@ -43,6 +43,12 @@ export default defineConfig(({mode}) => {
           // hold it to its own limit. It loads only on /map.
           manualChunks(id) {
             if (id.includes('/node_modules/maplibre-gl/')) return 'maplibre';
+            // The listings snapshot grows with every published record, so it
+            // gets its own named chunk and its own budget. Otherwise a batch
+            // of new listings trips the limit meant for code.
+            if (/\/src\/data\/(catalog|waitlists|affordableProperties)\.json(\?|$)/.test(id)) {
+              return 'listings-data';
+            }
             return undefined;
           },
           // MapLibre's worker ships as .mjs. Hosts do not all serve .mjs as
