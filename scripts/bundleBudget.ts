@@ -56,3 +56,12 @@ export function collectInitialAssets(manifest: ViteManifest): InitialAssets {
 export function isMapEngineChunk(chunk: ViteManifestChunk): boolean {
   return chunk.name === 'maplibre' || Boolean(chunk.src?.includes('node_modules/maplibre-gl/'));
 }
+
+/**
+ * The bundled snapshot of published resources, waitlists and properties
+ * (named in vite.config.ts). Its size follows the number of published
+ * listings, not the code, so it is measured against its own ceiling.
+ */
+export function isListingsDataChunk(chunk: ViteManifestChunk): boolean {
+  return chunk.name === 'listings-data';
+}
