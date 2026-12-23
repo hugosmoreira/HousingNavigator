@@ -116,6 +116,11 @@ const PRIVATE_PAGE_METADATA: Record<string, PageMetadata> = {
     description: 'Request a Housing Navigator password reset link.',
     index: false,
   },
+  '/auth/confirm': {
+    title: 'Confirm your email | Housing Navigator',
+    description: 'Confirm the email address for your Housing Navigator account.',
+    index: false,
+  },
   '/reset-password': {
     title: 'Choose a new password | Housing Navigator',
     description: 'Choose a new password for your Housing Navigator account.',

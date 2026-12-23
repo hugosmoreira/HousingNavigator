@@ -75,6 +75,11 @@
   status = 200
 
 [[redirects]]
+  from = "/auth/confirm"
+  to = "/spa.html"
+  status = 200
+
+[[redirects]]
   from = "/reset-password"
   to = "/spa.html"
   status = 200
@@ -236,6 +241,11 @@
 
 [[headers]]
   for = "/forgot-password"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+
+[[headers]]
+  for = "/auth/confirm"
   [headers.values]
     X-Robots-Tag = "noindex, nofollow"
 

@@ -27,6 +27,7 @@ export interface PublicPageComponents {
 const LoginRoute = lazy(() => import('./pages/LoginRoute'));
 const Signup = lazy(() => import('./pages/Signup'));
 const ForgotPassword = lazy(() => import('./pages/ForgotPassword'));
+const ConfirmEmail = lazy(() => import('./pages/ConfirmEmail'));
 const ResetPassword = lazy(() => import('./pages/ResetPassword'));
 const Dashboard = lazy(() => import('./pages/Dashboard'));
 const AdminApp = lazy(() => import('./admin/AdminApp'));
@@ -103,6 +104,10 @@ export default function AppRoutes({
           <Route
             path="forgot-password"
             element={<DeferredRoute><ForgotPassword /></DeferredRoute>}
+          />
+          <Route
+            path="auth/confirm"
+            element={<DeferredRoute><ConfirmEmail /></DeferredRoute>}
           />
           <Route
             path="reset-password"

@@ -2,6 +2,8 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { UserPlus, MailCheck } from 'lucide-react';
 import { usePublicAuth } from '../auth/PublicAuthContext';
+import ResendConfirmation from '../components/ResendConfirmation';
+import { accountEmailErrorMessage } from '../lib/accountEmailLinks';
 import TurnstileChallenge, {
   isTurnstileConfigured,
 } from '../components/TurnstileChallenge';
@@ -26,6 +28,12 @@ export default function Signup() {
     if (isAuthed) navigate('/dashboard', { replace: true });
   }, [isAuthed, navigate]);
 
+  // The form is taller than the message that replaces it, so without this the
+  // visitor is left looking at the space below "Check your inbox".
+  useEffect(() => {
+    if (confirmationSent) window.scrollTo(0, 0);
+  }, [confirmationSent]);
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
@@ -45,8 +53,7 @@ export default function Signup() {
       // Otherwise the auth listener flips isAuthed and the effect above
       // routes to /dashboard.
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Sign up failed';
-      setError(message);
+      setError(accountEmailErrorMessage(err));
     } finally {
       setSubmitting(false);
       if (isTurnstileConfigured) {
@@ -67,8 +74,8 @@ export default function Signup() {
             Check your inbox
           </h1>
           <p className="text-on-surface-variant text-sm leading-relaxed mb-6">
-            We sent a confirmation link to <span className="font-semibold text-on-surface">{email}</span>.
-            Click it to finish creating your account, then sign in.
+            We sent a confirmation link to <span className="font-semibold text-on-surface">{email.trim()}</span>.
+            Open it on any device to finish creating your account, then sign in.
           </p>
           <Link
             to="/login"
@@ -76,6 +83,12 @@ export default function Signup() {
           >
             Back to sign in
           </Link>
+          <div className="mt-10 border-t border-surface-container-highest pt-6">
+            <p className="text-sm text-on-surface-variant leading-relaxed mb-4">
+              No email after a few minutes? Check your spam folder, or send it again.
+            </p>
+            <ResendConfirmation knownEmail={email.trim()} />
+          </div>
         </div>
       </div>
     );

@@ -42,7 +42,8 @@ export async function getSupabaseClient(): Promise<SupabaseClient | null> {
           // ?code= that only completes with the code_verifier this browser
           // stored when the flow started. A crafted URL pasted to a victim can
           // no longer install an attacker's session (login-CSRF / session
-          // fixation). Email links must be opened in the requesting browser.
+          // fixation). Our own email links do not use this client: they are
+          // redeemed in a memory-only one (see accountEmailLinks.ts).
           flowType: 'pkce',
         },
       });

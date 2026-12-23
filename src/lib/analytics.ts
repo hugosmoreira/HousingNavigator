@@ -119,6 +119,7 @@ export function classifyApplicationSurface(pathname: string): ApplicationSurface
     path === '/login' ||
     path === '/signup' ||
     path === '/forgot-password' ||
+    path === '/auth/confirm' ||
     path === '/reset-password'
   ) {
     return 'auth';

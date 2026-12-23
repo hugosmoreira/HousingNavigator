@@ -68,6 +68,8 @@ interface PublicAuthValue {
     metadata?: { display_name?: string; home_county?: string },
     captchaToken?: string,
   ): Promise<{ requiresConfirmation: boolean }>;
+  /** Send the sign-up confirmation email again. Does not reveal whether the account exists. */
+  resendConfirmation(email: string, captchaToken?: string): Promise<void>;
   signOut(): Promise<void>;
   /**
    * Send a password-reset email with a link back to `/reset-password`.
@@ -93,6 +95,11 @@ function debug(...args: unknown[]) {
   if (!IS_DEV) return;
   // eslint-disable-next-line no-console
   console.warn('[public-auth]', ...args);
+}
+
+/** Where a confirmation link lands. It must also be on Supabase's redirect allow list. */
+function confirmEmailUrl(): string {
+  return `${window.location.origin}/auth/confirm`;
 }
 
 const SIGN_IN_TIMEOUT_MS = 12_000;
@@ -249,6 +256,7 @@ export function PublicAuthProvider({ children }: { children: ReactNode }) {
       pathname === '/login' ||
       pathname === '/signup' ||
       pathname === '/forgot-password' ||
+      pathname.replace(/\/+$/, '') === '/auth/confirm' ||
       pathname === '/reset-password' ||
       pathname.startsWith('/dashboard');
 
@@ -289,10 +297,7 @@ export function PublicAuthProvider({ children }: { children: ReactNode }) {
         supabase.auth.signUp({
           email,
           password,
-          options:
-            metadata || captchaToken
-              ? { data: metadata, captchaToken }
-              : undefined,
+          options: { data: metadata, captchaToken, emailRedirectTo: confirmEmailUrl() },
         }),
         SIGN_UP_TIMEOUT_MS,
         'signUp',
@@ -306,6 +311,20 @@ export function PublicAuthProvider({ children }: { children: ReactNode }) {
     },
     [],
   );
+
+  const resendConfirmation = useCallback(async (email: string, captchaToken?: string) => {
+    const supabase = await requireSupabase();
+    const { error } = await withTimeout(
+      supabase.auth.resend({
+        type: 'signup',
+        email,
+        options: { captchaToken, emailRedirectTo: confirmEmailUrl() },
+      }),
+      SIGN_UP_TIMEOUT_MS,
+      'resend',
+    );
+    if (error) throw error;
+  }, []);
 
   const signOut = useCallback(async () => {
     const accessToken = session?.access_token ?? null;
@@ -359,6 +378,7 @@ export function PublicAuthProvider({ children }: { children: ReactNode }) {
       configured,
       signIn,
       signUp,
+      resendConfirmation,
       signOut,
       requestPasswordReset,
       updatePassword,
@@ -371,6 +391,7 @@ export function PublicAuthProvider({ children }: { children: ReactNode }) {
       configured,
       signIn,
       signUp,
+      resendConfirmation,
       signOut,
       requestPasswordReset,
       updatePassword,
