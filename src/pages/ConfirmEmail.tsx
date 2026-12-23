@@ -65,7 +65,7 @@ export default function ConfirmEmail() {
 
   return (
     <div className="bg-surface min-h-screen py-16">
-      <div className="max-w-md mx-auto px-6 lg:px-12">
+      <div className="max-w-md mx-auto px-6">
         <div className="bg-surface-container-lowest border border-surface-container-highest rounded-2xl p-6 lg:p-8 text-center">
           <span className="inline-flex w-12 h-12 rounded-2xl bg-primary/10 text-primary items-center justify-center mb-4">
             <Icon className="w-6 h-6" aria-hidden="true" />

@@ -66,7 +66,7 @@ export default function Signup() {
   if (confirmationSent) {
     return (
       <div className="bg-surface min-h-screen py-16">
-        <div className="max-w-md mx-auto px-6 lg:px-12 text-center">
+        <div className="max-w-md mx-auto px-6 text-center">
           <span className="inline-flex w-12 h-12 rounded-2xl bg-primary/10 text-primary items-center justify-center mb-4">
             <MailCheck className="w-6 h-6" />
           </span>
@@ -96,7 +96,7 @@ export default function Signup() {
 
   return (
     <div className="bg-surface min-h-screen py-16">
-      <div className="max-w-md mx-auto px-6 lg:px-12">
+      <div className="max-w-md mx-auto px-6">
         <header className="mb-8">
           <p className="text-sm font-semibold uppercase tracking-wider text-primary mb-3">
             Create account
