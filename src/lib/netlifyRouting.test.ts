@@ -17,6 +17,7 @@ const applicationRoutes = [
   '/login',
   '/signup',
   '/forgot-password',
+  '/auth/confirm',
   '/reset-password',
   '/dashboard',
   '/map',

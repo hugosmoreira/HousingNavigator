@@ -5,7 +5,7 @@ const SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY?.trim();
 export const isTurnstileConfigured = Boolean(SITE_KEY);
 
 interface TurnstileChallengeProps {
-  action: 'public_login' | 'public_signup' | 'password_reset' | 'admin_login';
+  action: 'public_login' | 'public_signup' | 'password_reset' | 'admin_login' | 'resend_confirmation';
   onTokenChange(token: string | null): void;
   onProblem(): void;
 }

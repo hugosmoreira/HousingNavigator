@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { LogIn } from 'lucide-react';
 import { AdminVerificationError, useAdminAuth } from '../admin/AdminAuthContext';
@@ -7,6 +7,7 @@ import {
   resolvePostLoginDestination,
   resolvePublicLoginTarget,
 } from '../auth/loginRouting';
+import ResendConfirmation from '../components/ResendConfirmation';
 import TurnstileChallenge, {
   isTurnstileConfigured,
 } from '../components/TurnstileChallenge';
@@ -29,6 +30,7 @@ export default function Login() {
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [unconfirmedEmail, setUnconfirmedEmail] = useState<string | null>(null);
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
   const [captchaGeneration, setCaptchaGeneration] = useState(0);
   const [postLoginDestination, setPostLoginDestination] = useState<string | null>(
@@ -59,9 +61,15 @@ export default function Login() {
     target,
   ]);
 
+  const unconfirmedNotice = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (unconfirmedEmail) unconfirmedNotice.current?.scrollIntoView({ block: 'nearest' });
+  }, [unconfirmedEmail]);
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
+    setUnconfirmedEmail(null);
     if (isTurnstileConfigured && !captchaToken) {
       setError('Please complete the security check.');
       return;
@@ -85,6 +93,10 @@ export default function Login() {
         // The password was accepted; only the optional admin lookup failed.
         // Continue as a regular account instead of showing an internal error.
         setPostLoginDestination(target);
+        return;
+      }
+      if (err && typeof err === 'object' && 'code' in err && err.code === 'email_not_confirmed') {
+        setUnconfirmedEmail(email.trim());
         return;
       }
       const raw = err instanceof Error ? err.message : '';
@@ -190,6 +202,26 @@ export default function Login() {
             computer, sign out when you&apos;re done.
           </p>
         </form>
+
+        {unconfirmedEmail && (
+          <div
+            ref={unconfirmedNotice}
+            className="mt-6 bg-surface-container-lowest border border-surface-container-highest rounded-2xl p-6"
+          >
+            <div role="alert">
+              <h2 className="text-lg font-headline font-bold text-on-surface mb-2">
+                Confirm your email first
+              </h2>
+              <p className="text-sm text-on-surface-variant leading-relaxed mb-4">
+                We sent a link to{' '}
+                <span className="font-semibold text-on-surface">{unconfirmedEmail}</span> when you
+                signed up. Open it, then sign in here. Can&apos;t find it? Check your spam folder, or
+                get a new one.
+              </p>
+            </div>
+            <ResendConfirmation key={unconfirmedEmail} knownEmail={unconfirmedEmail} />
+          </div>
+        )}
 
         <p className="text-sm text-on-surface-variant mt-6 text-center">
           New to Housing Navigator?{' '}
