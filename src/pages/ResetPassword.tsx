@@ -73,7 +73,7 @@ export default function ResetPassword() {
 
   return (
     <div className="bg-surface min-h-screen py-16">
-      <div className="max-w-md mx-auto px-6 lg:px-12">
+      <div className="max-w-md mx-auto px-6">
         <header className="mb-8">
           <p className="text-sm font-semibold uppercase tracking-wider text-primary mb-3">
             {invited ? 'Welcome' : 'Reset password'}
