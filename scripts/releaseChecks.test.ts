@@ -18,6 +18,7 @@ describe('release-check configuration', () => {
       'node scripts/testCheckerHealthDatabase.mjs',
       'node scripts/testResourcePublicationDatabase.mjs',
       'node scripts/testWaitlistSecurityDatabase.mjs',
+      'node scripts/testWaitlistServedCountiesDatabase.mjs',
       'node scripts/testAffordablePropertyLocationsDatabase.mjs',
     ]);
   });
@@ -48,6 +49,7 @@ describe('release-check configuration', () => {
       'testCheckerHealthDatabase.mjs',
       'testResourcePublicationDatabase.mjs',
       'testWaitlistSecurityDatabase.mjs',
+      'testWaitlistServedCountiesDatabase.mjs',
       'testAffordablePropertyLocationsDatabase.mjs',
     ]) {
       const source = read('scripts/' + file);
