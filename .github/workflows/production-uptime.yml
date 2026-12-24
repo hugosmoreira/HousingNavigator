@@ -65,6 +65,8 @@ jobs:
                 owner: context.repo.owner,
                 repo: context.repo.repo,
                 title,
+                // Assigning the owner makes GitHub notify them about this issue.
+                assignees: [context.repo.owner],
                 body: [
                   'The scheduled production check failed.',
                   '',
@@ -108,6 +110,6 @@ jobs:
               });
             }
 
-      - name: Fail the workflow when production is unhealthy
-        if: steps.uptime.outcome == 'failure'
-        run: exit 1
+      # A failed check does not fail this run. A failed run sends a "run failed"
+      # email every 15 minutes for as long as the problem lasts. The issue above
+      # is the alert: one notice when it opens and one when it closes.
