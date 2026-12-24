@@ -369,6 +369,14 @@ describe('production check workflow', () => {
     }
   });
 
+  it('alerts with one issue and does not fail the run, so an outage is one notice and not one every 15 minutes', () => {
+    expect(workflow).not.toMatch(/run: exit 1/);
+    expect(workflow).toContain('continue-on-error: true');
+    expect(workflow).toContain("if: steps.uptime.outcome == 'failure'");
+    expect(workflow).toContain('assignees: [context.repo.owner]');
+    expect(workflow).toContain('if (!existing) {');
+  });
+
   it('serves build-info.json without caching and keeps it out of search results', () => {
     expect(read('netlify.toml')).toMatch(
       /for = "\/build-info\.json"\s+\[headers\.values\]\s+Cache-Control = "no-store, max-age=0"\s+X-Robots-Tag = "noindex, nofollow"/,

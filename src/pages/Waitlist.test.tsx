@@ -25,6 +25,36 @@ beforeEach(() => {
   }));
 });
 
+describe('waitlists that serve several counties', () => {
+  const options = (html: string) => {
+    const menu = html.match(/<span class="sr-only">Filter by county<\/span><select[^>]*>(.*?)<\/select>/)?.[1] ?? '';
+    return [...menu.matchAll(/<option[^>]*>(.*?)<\/option>/g)].map(match => match[1]);
+  };
+  beforeEach(() => {
+    data.waitlists = [
+      { id: 'regional', agency: 'Regional authority', county: 'Union', served_counties: ['Baker', 'Grant', 'Wallowa'],
+        status: 'open', last_checked: '2026-12-01', website: 'https://example.org/regional' },
+      { id: 'two', agency: 'Two county authority', county: 'Linn', served_counties: ['Benton'],
+        status: 'open', last_checked: '2026-12-01', website: 'https://example.org/two' },
+      { id: 'one', agency: 'One county authority', county: 'Lane',
+        status: 'open', last_checked: '2026-12-01', website: 'https://example.org/one' },
+    ];
+  });
+  it('offers every served county in the county menu', () => {
+    expect(options(render())).toEqual([
+      'All counties', 'Baker County', 'Benton County', 'Grant County', 'Lane County',
+      'Linn County', 'Union County', 'Wallowa County',
+    ]);
+  });
+  it('shows the main county and a short count on the card, with the full list for screen readers', () => {
+    const html = render();
+    expect(html).toContain('Union County <span aria-hidden="true">+3 counties</span>');
+    expect(html).toContain('<span class="sr-only">. Serves Baker, Grant, Union and Wallowa counties</span>');
+    expect(html).toContain('Linn County <span aria-hidden="true">+1 county</span>');
+    expect(html).toMatch(/>Lane County<\/span>/);
+  });
+});
+
 describe('waitlist tracker paging', () => {
   it('shows the first 20 of 67 waitlists and offers 20 more', () => {
     const html = render();

@@ -71,7 +71,9 @@ const WAITLIST_COLUMNS = [
   'last_opened_at',
   'waitlist_type',
   'affordable_property_id',
-].join(',');
+];
+// Added to waitlists_public by migration 0034.
+const SERVED_COUNTIES_COLUMN = 'served_counties';
 
 const AFFORDABLE_PROPERTY_COLUMNS = [
   'id',
@@ -137,6 +139,28 @@ function fetchPublicRows<T>(view: string, columns: string): Promise<T[]> {
   });
 }
 
+/**
+ * Waitlists, with the other counties each list serves when the database has
+ * them. Before migration 0034 the public view has no such column and the data
+ * service answers HTTP 400 for a request that names it. The build must not
+ * fail for that, so the list is then read again without the column.
+ */
+async function fetchWaitlistRows(): Promise<WaitlistRow[]> {
+  try {
+    return await fetchPublicRows<WaitlistRow>(
+      'waitlists_public',
+      [...WAITLIST_COLUMNS, SERVED_COUNTIES_COLUMN].join(','),
+    );
+  } catch (error) {
+    if (!(error instanceof Error) || !error.message.includes('HTTP 400')) throw error;
+    const rows = await fetchPublicRows<WaitlistRow>('waitlists_public', WAITLIST_COLUMNS.join(','));
+    console.log(
+      'Waitlists were read without served_counties: the public view does not have that column yet (migration 0034).',
+    );
+    return rows;
+  }
+}
+
 function attachExistingResourceRoutes(
   rows: ResourceRow[],
   existing: Program[],
@@ -172,7 +196,7 @@ async function main(): Promise<void> {
   validateSupabaseUrl(supabaseUrl);
   const [resourceRows, waitlistRows, affordablePropertyRows] = await Promise.all([
     fetchPublicRows<ResourceRow>('resources_public', RESOURCE_COLUMNS),
-    fetchPublicRows<WaitlistRow>('waitlists_public', WAITLIST_COLUMNS),
+    fetchWaitlistRows(),
     fetchPublicRows<AffordablePropertyRow>(
       'affordable_properties_public',
       AFFORDABLE_PROPERTY_COLUMNS,

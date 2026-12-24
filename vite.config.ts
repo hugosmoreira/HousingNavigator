@@ -66,6 +66,15 @@ export default defineConfig(({mode}) => {
             if (/\/src\/data\/(catalog|waitlists|affordableProperties)\.json(\?|$)/.test(id)) {
               return 'listings-data';
             }
+            // The waitlist county helpers are used by many lazy pages. On
+            // their own they would become two more small chunks, and every
+            // chunk adds its file name to the first-load script, which is at
+            // its size limit. They ride with the listing route helpers, a
+            // chunk the same pages already load. None of these files imports
+            // anything at run time, so nothing else is pulled in.
+            if (/\/src\/(lib\/entityRoutes|utils\/waitlistCounties|utils\/waitlistCoverage)\.ts(\?|$)/.test(id)) {
+              return 'entityRoutes';
+            }
             return undefined;
           },
           // MapLibre's worker ships as .mjs. Hosts do not all serve .mjs as

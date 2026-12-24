@@ -16,6 +16,8 @@ import {
   STATIC_AFFORDABLE_PROPERTIES,
 } from '../services/data/staticDataService';
 import type { AffordableProperty, Program, WaitlistEntry } from '../types';
+import { waitlistCounties } from '../utils/waitlistCounties';
+import { waitlistCoverageText } from '../utils/waitlistCoverage';
 
 export type StructuredDataNode = Record<string, unknown>;
 
@@ -231,20 +233,27 @@ function waitlistServiceNode(
   canonicalUrl: string,
 ): StructuredDataNode {
   const sourceUrl = sourceUrlForWaitlist(waitlist);
+  // One area for each county the list serves, main county first.
+  const servedAreas = waitlistCounties(waitlist).map((county) => ({
+    '@type': 'AdministrativeArea',
+    name: `${county} County`,
+  }));
   return compact({
     '@type': 'Service',
     '@id': `${canonicalUrl}#service`,
     name: waitlist.program_name || waitlist.agency,
     description:
       waitlist.notes ||
-      `Affordable housing waitlist information for ${waitlist.county} County.`,
+      `Affordable housing waitlist information for ${waitlistCoverageText(waitlist)}.`,
     serviceType: 'Affordable housing waitlist',
     url: sourceUrl || canonicalUrl,
     mainEntityOfPage: { '@id': pageId(canonicalUrl) },
-    areaServed: {
-      '@type': 'AdministrativeArea',
-      name: `${waitlist.county} County`,
-    },
+    areaServed:
+      servedAreas.length === 1
+        ? servedAreas[0]
+        : servedAreas.length > 1
+          ? servedAreas
+          : undefined,
   });
 }
 
