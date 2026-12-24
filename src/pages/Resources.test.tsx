@@ -68,6 +68,15 @@ describe('resource-first directory rendering', () => {
     expect(titles(html)).toEqual(localLandingPrograms(page, data.programs).map(program => program.program_name));
     expect(html).not.toContain('How to use this page');
   });
+  it('offers the county page once one county with a page is chosen, and not before', () => {
+    const link = 'County page: who to call first, waiting lists, rent help and shelter';
+    expect(render('/resources/?area=OR:Jackson')).toContain(`<a class="font-semibold text-primary hover:underline" href="/housing-help/jackson-county/" data-discover="true">Jackson ${link}</a>`);
+    expect(render('/resources/?area=WA:Clark')).toContain('href="/housing-help/clark-county/"');
+    expect(render('/housing-help/multnomah-county/rent-assistance/')).toContain('href="/housing-help/multnomah-county/"');
+    for (const path of ['/resources/', '/resources/?area=OR', '/resources/?area=WA:King', '/resources/?area=WA:Multnomah']) {
+      expect(render(path), path).not.toContain(link);
+    }
+  });
   it('leaves unknown county links on the not-found page', () => {
     expect(titles(render('/housing-help/not-a-county/'))).toEqual([]);
     expect(render('/housing-help/not-a-county/')).not.toContain('Help needed');

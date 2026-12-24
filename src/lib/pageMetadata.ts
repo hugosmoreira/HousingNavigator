@@ -1,6 +1,7 @@
 import catalogData from '../data/catalog.json';
 import waitlistsData from '../data/waitlists.json';
 import affordablePropertiesData from '../data/affordableProperties.json';
+import { housingHelpPageTexts } from '../data/countyPageContent';
 import { LOCAL_LANDING_PAGES } from '../data/localLandingPages';
 import { serviceAreaSummary, serviceAreasForProgram } from '../data/serviceAreas';
 import {
@@ -96,6 +97,18 @@ export const INDEXABLE_PAGE_METADATA: Record<string, PageMetadata> = {
     description: 'Read the plain-language terms for using Housing Navigator.',
     index: true,
   },
+  // The Oregon index and one page for each county, made from the county list.
+  // The hand-written pages below keep their own title and description.
+  ...Object.fromEntries(
+    housingHelpPageTexts().map((page) => [
+      page.path,
+      {
+        title: page.title,
+        description: page.description,
+        index: true,
+      },
+    ]),
+  ),
   ...Object.fromEntries(
     LOCAL_LANDING_PAGES.map((page) => [
       page.path,

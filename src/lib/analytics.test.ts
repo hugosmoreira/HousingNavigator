@@ -70,6 +70,16 @@ describe('privacy-limited analytics', () => {
     expect(analyticsPageForPath('/resources/private-id/')).toBeNull();
   });
 
+  it('names every county page and the Oregon index from the address alone', () => {
+    expect(analyticsPageForPath('/housing-help/multnomah-county/')).toBe('housing_help_multnomah_all');
+    expect(analyticsPageForPath('/housing-help/hood-river-county/')).toBe('housing_help_hood_river_all');
+    expect(analyticsPageForPath('/housing-help/oregon/')).toBe('housing_help_oregon');
+    expect(classifyApplicationSurface('/housing-help/baker-county/')).toBe('housing_help_baker_all');
+    expect(analyticsPageForPath('/housing-help/not-a-county/')).toBeNull();
+    expect(analyticsPageForPath('/housing-help/baker-county/rent-assistance/')).toBeNull();
+    expect(classifyApplicationSurface('/housing-help/not-a-county/')).toBe('unknown');
+  });
+
   it('reports only coarse, redacted application error details', () => {
     const result = sanitizeApplicationErrorProperties({
       token: 'public-project-token',

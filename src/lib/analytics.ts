@@ -1,4 +1,4 @@
-import { LOCAL_LANDING_PAGES } from '../data/localLandingPages';
+import { housingHelpAnalyticsPage } from '../data/countyPages';
 
 type PostHogClient =
   (typeof import('posthog-js/dist/module.slim.no-external'))['default'];
@@ -17,20 +17,18 @@ export const PUBLIC_ANALYTICS_PAGES = {
   '/accessibility': 'accessibility',
   '/contact': 'contact',
   '/map': 'map',
-  ...Object.fromEntries(
-    LOCAL_LANDING_PAGES.map((page) => [
-      page.path,
-      `housing_help_${page.county.toLowerCase()}_${page.service ?? 'all'}`,
-    ]),
-  ),
 } as const;
 
+// County and service pages under /housing-help/ are named from the address
+// (see countyPages.ts), so their page texts stay out of the first download.
 export type PublicAnalyticsPage =
-  (typeof PUBLIC_ANALYTICS_PAGES)[keyof typeof PUBLIC_ANALYTICS_PAGES];
+  | (typeof PUBLIC_ANALYTICS_PAGES)[keyof typeof PUBLIC_ANALYTICS_PAGES]
+  | `housing_help_${string}`;
 
 export function analyticsPageForPath(pathname: string): PublicAnalyticsPage | null {
   const normalizedPath = pathname === '/' ? '/' : pathname.replace(/\/+$/, '');
-  return PUBLIC_ANALYTICS_PAGES[normalizedPath] ?? null;
+  const pages: Record<string, PublicAnalyticsPage | undefined> = PUBLIC_ANALYTICS_PAGES;
+  return pages[normalizedPath] ?? housingHelpAnalyticsPage(normalizedPath);
 }
 
 let client: PostHogClient | null = null;

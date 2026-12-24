@@ -10,6 +10,7 @@ const publicPages: PublicPageComponents = {
   ResourceDetail: lazy(() => import('./pages/ResourceDetail')),
   AffordableHousing: lazy(() => import('./pages/AffordableHousing')),
   AffordablePropertyDetail: lazy(() => import('./pages/AffordablePropertyDetail')),
+  CountyHelp: lazy(() => import('./pages/CountyHelp')),
   Waitlist: lazy(() => import('./pages/Waitlist')),
   WaitlistDetail: lazy(() => import('./pages/WaitlistDetail')),
   Mission: lazy(() => import('./pages/Mission')),

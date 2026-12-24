@@ -25,12 +25,21 @@ describe('opensNewPage', () => {
     expect(opensNewPage('/map', '/map/', 'PUSH')).toBe(false);
   });
 
-  it('treats the directory and its county pages as one page, so filters keep focus', () => {
-    expect(opensNewPage('/housing-help/multnomah-county/', '/resources/', 'REPLACE')).toBe(false);
+  it('treats the directory and its service pages as one page, so filters keep focus', () => {
+    expect(opensNewPage('/housing-help/multnomah-county/rent-assistance/', '/resources/', 'REPLACE')).toBe(false);
     expect(opensNewPage('/housing-help/multnomah-county/rent-assistance/', '/resources/', 'PUSH')).toBe(false);
-    // A listing opened from a county page is still a new page.
-    expect(opensNewPage('/housing-help/multnomah-county/', '/resources/rent-help--42/', 'PUSH')).toBe(true);
-    expect(opensNewPage('/', '/housing-help/multnomah-county/', 'PUSH')).toBe(true);
+    // A listing opened from a service page is still a new page.
+    expect(opensNewPage('/housing-help/multnomah-county/rent-assistance/', '/resources/rent-help--42/', 'PUSH')).toBe(true);
+    expect(opensNewPage('/', '/housing-help/multnomah-county/rent-assistance/', 'PUSH')).toBe(true);
+  });
+
+  it('treats a county page and the Oregon index as pages of their own', () => {
+    expect(opensNewPage('/housing-help/baker-county/', '/resources/', 'PUSH')).toBe(true);
+    expect(opensNewPage('/resources/', '/housing-help/baker-county/', 'PUSH')).toBe(true);
+    expect(opensNewPage('/housing-help/baker-county/', '/housing-help/union-county/', 'PUSH')).toBe(true);
+    expect(opensNewPage('/housing-help/oregon/', '/housing-help/baker-county/', 'PUSH')).toBe(true);
+    expect(opensNewPage('/housing-help/multnomah-county/', '/housing-help/multnomah-county/rent-assistance/', 'PUSH')).toBe(true);
+    expect(opensNewPage('/housing-help/baker-county', '/housing-help/baker-county/', 'PUSH')).toBe(false);
   });
 
   it('leaves admin screens alone', () => {

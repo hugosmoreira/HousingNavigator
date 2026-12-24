@@ -32,6 +32,16 @@ describe('IndexNow integration', () => {
     expect(selectChangedUrls(['src/data/localLandingPages.ts'], sitemap)).toEqual([
       'https://housingnavigator.us/housing-help/multnomah-county/',
     ]);
+    for (const file of [
+      'src/pages/CountyHelp.tsx',
+      'src/data/countyPages.ts',
+      'src/data/countyPageContent.ts',
+      'src/utils/countyHelp.ts',
+    ]) {
+      expect(selectChangedUrls([file], sitemap), file).toEqual([
+        'https://housingnavigator.us/housing-help/multnomah-county/',
+      ]);
+    }
   });
 
   it('selects an exact public page and ignores private or operational changes', () => {
