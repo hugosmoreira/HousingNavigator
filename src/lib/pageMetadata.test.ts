@@ -51,6 +51,53 @@ describe('page metadata', () => {
     });
   });
 
+  it('publishes its own title, description and canonical for every county page and the Oregon index', () => {
+    expect(resolvePageMetadata('/housing-help/baker-county/')).toMatchObject({
+      title: 'Housing help in Baker County, Oregon | Housing Navigator',
+      index: true,
+      canonicalUrl: `${SITE_URL}/housing-help/baker-county/`,
+    });
+    expect(resolvePageMetadata('/housing-help/oregon')).toMatchObject({
+      title: 'Housing help in Oregon by county | Housing Navigator',
+      index: true,
+      canonicalUrl: `${SITE_URL}/housing-help/oregon/`,
+    });
+    // The two older county pages keep the title search engines already know.
+    expect(resolvePageMetadata('/housing-help/multnomah-county/').title).toBe(
+      'Housing help in Multnomah County | Housing Navigator',
+    );
+    expect(resolvePageMetadata('/housing-help/clark-county/').title).toBe(
+      'Housing help in Clark County, WA | Housing Navigator',
+    );
+
+    const housingHelp = Object.entries(INDEXABLE_PAGE_METADATA).filter(([path]) =>
+      path.startsWith('/housing-help/'),
+    );
+    // 36 Oregon counties, Clark County, the Oregon index and 7 service pages.
+    expect(housingHelp).toHaveLength(45);
+    expect(new Set(housingHelp.map(([, metadata]) => metadata.title)).size).toBe(45);
+    expect(new Set(housingHelp.map(([, metadata]) => metadata.description)).size).toBe(45);
+    for (const [path, metadata] of housingHelp) {
+      expect(metadata.description.length, path).toBeLessThanOrEqual(160);
+    }
+  });
+
+  it('does not make service pages for the new counties, or pages for unknown counties', () => {
+    for (const path of [
+      '/housing-help/baker-county/rent-assistance/',
+      '/housing-help/washington-county/emergency-shelter/',
+      '/housing-help/king-county/',
+      '/housing-help/not-a-county/',
+      '/oregon/',
+    ]) {
+      expect(resolvePageMetadata(path), path).toMatchObject({
+        index: false,
+        canonicalUrl: null,
+        title: 'Page not found | Housing Navigator',
+      });
+    }
+  });
+
   it('marks private and unknown routes noindex without a canonical', () => {
     expect(resolvePageMetadata('/dashboard')).toMatchObject({
       index: false,

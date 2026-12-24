@@ -9,6 +9,16 @@ import AccountMenu from './AccountMenu';
 const FOOTER_YEAR =
   typeof __BUILD_YEAR__ === 'number' ? __BUILD_YEAR__ : new Date().getUTCFullYear();
 
+const FOOTER_LINKS = [
+  ['About', '/mission/'],
+  ['Oregon counties', '/housing-help/oregon/'],
+  ['Privacy Policy', '/privacy/'],
+  ['Terms of Service', '/terms/'],
+  ['Help Center', '/help/'],
+  ['Accessibility', '/accessibility/'],
+  ['Contact', '/contact/'],
+];
+
 export default function Layout() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -230,12 +240,9 @@ export default function Layout() {
             </p>
           </div>
           <div className="flex flex-wrap justify-center gap-8">
-            <Link className="text-on-surface-variant hover:text-primary transition-colors font-body text-sm tracking-wide font-medium" to="/mission/">About</Link>
-            <Link className="text-on-surface-variant hover:text-primary transition-colors font-body text-sm tracking-wide font-medium" to="/privacy/">Privacy Policy</Link>
-            <Link className="text-on-surface-variant hover:text-primary transition-colors font-body text-sm tracking-wide font-medium" to="/terms/">Terms of Service</Link>
-            <Link className="text-on-surface-variant hover:text-primary transition-colors font-body text-sm tracking-wide font-medium" to="/help/">Help Center</Link>
-            <Link className="text-on-surface-variant hover:text-primary transition-colors font-body text-sm tracking-wide font-medium" to="/accessibility/">Accessibility</Link>
-            <Link className="text-on-surface-variant hover:text-primary transition-colors font-body text-sm tracking-wide font-medium" to="/contact/">Contact</Link>
+            {FOOTER_LINKS.map(([name, path]) => (
+              <Link key={path} className="text-on-surface-variant hover:text-primary transition-colors font-body text-sm tracking-wide font-medium" to={path}>{name}</Link>
+            ))}
           </div>
         </div>
       </footer>

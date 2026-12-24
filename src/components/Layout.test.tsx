@@ -77,4 +77,16 @@ describe('top navigation', () => {
   it('links About from the footer', () => {
     expect(links(section(render(), 'footer'))[0]).toEqual(['/mission/', 'About']);
   });
+
+  it('links the Oregon county index from the footer', () => {
+    expect(links(section(render(), 'footer'))).toEqual([
+      ['/mission/', 'About'],
+      ['/housing-help/oregon/', 'Oregon counties'],
+      ['/privacy/', 'Privacy Policy'],
+      ['/terms/', 'Terms of Service'],
+      ['/help/', 'Help Center'],
+      ['/accessibility/', 'Accessibility'],
+      ['/contact/', 'Contact'],
+    ]);
+  });
 });

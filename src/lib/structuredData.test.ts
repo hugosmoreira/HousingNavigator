@@ -4,6 +4,8 @@ import {
   STATIC_WAITLISTS,
   STATIC_AFFORDABLE_PROPERTIES,
 } from '../services/data/staticDataService';
+import { COUNTY_PAGES, countyPageFor } from '../data/countyPages';
+import { countyHelp } from '../utils/countyHelp';
 import { affordablePropertyPath, resourcePath, waitlistPath } from './entityRoutes';
 import {
   resolveStructuredData,
@@ -110,6 +112,50 @@ describe('structured data', () => {
       name: 'Multnomah County',
       item: 'https://housingnavigator.us/housing-help/multnomah-county/',
     });
+  });
+
+  it('describes a county page as a collection of what the page shows', () => {
+    const page = countyPageFor('OR', 'Multnomah')!;
+    const document = resolveStructuredData(`${page.path}/`);
+    const help = countyHelp(page, STATIC_PROGRAMS, STATIC_WAITLISTS, STATIC_AFFORDABLE_PROPERTIES);
+    const list = nodeByType(document!, 'ItemList');
+    const breadcrumb = nodeByType(document!, 'BreadcrumbList');
+    const names = (list.itemListElement as StructuredDataNode[]).map((item) => item.name);
+
+    expect(nodeByType(document!, 'CollectionPage').mainEntity).toEqual({
+      '@id': 'https://housingnavigator.us/housing-help/multnomah-county/#item-list',
+    });
+    expect(names.slice(0, help.firstCalls.length)).toEqual(help.firstCalls.map((program) => program.program_name));
+    for (const waitlist of help.waitlists) expect(names).toContain(waitlist.agency);
+    for (const property of help.properties) expect(names).toContain(property.name);
+    expect(new Set((list.itemListElement as StructuredDataNode[]).map((item) => item.url)).size).toBe(names.length);
+    expect(names.length).toBeGreaterThan(0);
+    // Far fewer than every listing that serves the county: the page is short.
+    expect(names.length).toBeLessThanOrEqual(40);
+    expect((breadcrumb.itemListElement as StructuredDataNode[]).map((item) => item.item)).toEqual([
+      'https://housingnavigator.us/',
+      'https://housingnavigator.us/housing-help/oregon/',
+      'https://housingnavigator.us/housing-help/multnomah-county/',
+    ]);
+  });
+
+  it('gives every county page and the Oregon index structured data, so each can be prerendered', () => {
+    for (const page of COUNTY_PAGES) {
+      const document = resolveStructuredData(`${page.path}/`);
+      expect(document, page.path).not.toBeNull();
+      nodeByType(document!, 'CollectionPage');
+      nodeByType(document!, 'BreadcrumbList');
+      nodeByType(document!, 'ItemList');
+    }
+    const index = resolveStructuredData('/housing-help/oregon/');
+    const list = nodeByType(index!, 'ItemList');
+    expect(list.numberOfItems).toBe(36);
+    expect((list.itemListElement as StructuredDataNode[])[0]).toMatchObject({
+      name: 'Housing help in Baker County',
+      url: 'https://housingnavigator.us/housing-help/baker-county/',
+    });
+    expect(resolveStructuredData('/housing-help/not-a-county/')).toBeNull();
+    expect(resolveStructuredData('/housing-help/baker-county/rent-assistance/')).toBeNull();
   });
 
   it('describes a waitlist page with its source review date and hierarchy', () => {

@@ -65,6 +65,18 @@ describe('Netlify application routing', () => {
     expect(redirectBlockFor('/*')).toBeUndefined();
   });
 
+  it('sends /oregon to the Oregon county index with a permanent redirect', () => {
+    const block = redirectBlockFor('/oregon');
+    expect(block).toContain('to = "/housing-help/oregon/"');
+    expect(block).toContain('status = 301');
+  });
+
+  it('has no fallback for /housing-help/, so an unknown county gets the real 404', () => {
+    // Every county page is prerendered. A rewrite here would answer unknown
+    // county addresses with HTTP 200.
+    expect(netlifyConfig).not.toMatch(/from = "\/housing-help/);
+  });
+
   it('provides a non-indexable custom 404 document', () => {
     expect(notFoundPage).toContain('<title>Page not found | Housing Navigator</title>');
     expect(notFoundPage).toContain('name="robots" content="noindex,nofollow"');

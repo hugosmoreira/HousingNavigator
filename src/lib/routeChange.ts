@@ -2,12 +2,14 @@ export type NavigationKind = 'POP' | 'PUSH' | 'REPLACE';
 
 /**
  * Addresses that show the same mounted page share a scope. The resource
- * directory stays mounted across /resources and /housing-help/…, and rewrites
- * the address between them while someone types or picks a filter.
+ * directory stays mounted across /resources and the service pages such as
+ * /housing-help/<county>/rent-assistance, and rewrites the address between
+ * them while someone types or picks a filter. A county page
+ * (/housing-help/<county>) and the Oregon index are pages of their own.
  */
 export function routeScope(pathname: string): string {
   const path = pathname.replace(/\/+$/, '') || '/';
-  return path.startsWith('/housing-help/') ? '/resources' : path;
+  return /^\/housing-help\/[^/]+\/./.test(path) ? '/resources' : path;
 }
 
 /**

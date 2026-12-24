@@ -2,6 +2,8 @@ import {
   DIRECTORY_CATEGORY_LABELS,
   legacyToDirectoryCategory,
 } from '../data/categoryMap';
+import { countyPageText, OREGON_INDEX_TEXT } from '../data/countyPageContent';
+import { findCountyPage, isOregonIndexPath, OREGON_COUNTY_PAGES } from '../data/countyPages';
 import {
   countyLandingPage,
   findLocalLandingPage,
@@ -18,6 +20,7 @@ import {
 import type { AffordableProperty, Program, WaitlistEntry } from '../types';
 import { waitlistCounties } from '../utils/waitlistCounties';
 import { waitlistCoverageText } from '../utils/waitlistCoverage';
+import { countyHelp } from '../utils/countyHelp';
 
 export type StructuredDataNode = Record<string, unknown>;
 
@@ -333,6 +336,7 @@ export function resolveStructuredData(
   const waitlistPathMatch = metadata.path.match(/^\/waitlist\/([^/]+)$/);
   const propertyPathMatch = metadata.path.match(/^\/affordable-housing\/([^/]+)$/);
   const localLandingPage = findLocalLandingPage(metadata.path);
+  const generatedCountyPage = findCountyPage(metadata.path);
 
   if (propertyPathMatch) {
     const property = STATIC_AFFORDABLE_PROPERTIES.find(
@@ -348,6 +352,63 @@ export function resolveStructuredData(
       { name: property.name, url: canonicalUrl },
     ]);
     mainEntity = affordablePropertyNode(property, canonicalUrl);
+  } else if (isOregonIndexPath(metadata.path)) {
+    pageType = 'CollectionPage';
+    breadcrumb = breadcrumbNode(canonicalUrl, [
+      { name: 'Home', url: `${SITE_URL}/` },
+      { name: OREGON_INDEX_TEXT.heading, url: canonicalUrl },
+    ]);
+    mainEntity = collectionItemList(
+      canonicalUrl,
+      OREGON_COUNTY_PAGES.map((page) => ({
+        name: countyPageText(page).heading,
+        path: `${page.path}/`,
+      })),
+    );
+  } else if (generatedCountyPage) {
+    // The list names what the county page shows, in the same order.
+    const help = countyHelp(
+      generatedCountyPage,
+      STATIC_PROGRAMS,
+      STATIC_WAITLISTS,
+      STATIC_AFFORDABLE_PROPERTIES,
+    );
+    const programs = [
+      ...new Set([
+        ...help.firstCalls,
+        ...help.rentHelp.items,
+        ...help.shelter.items,
+        ...help.otherCategories.flatMap((group) => group.items),
+        ...help.statewide,
+      ]),
+    ];
+    pageType = 'CollectionPage';
+    dateModified = programs
+      .map((program) => program.last_verified)
+      .filter(Boolean)
+      .sort()
+      .slice(-1)[0];
+    breadcrumb = breadcrumbNode(canonicalUrl, [
+      { name: 'Home', url: `${SITE_URL}/` },
+      generatedCountyPage.state === 'OR'
+        ? { name: OREGON_INDEX_TEXT.heading, url: `${SITE_URL}${OREGON_INDEX_TEXT.path}/` }
+        : { name: 'Housing resources', url: `${SITE_URL}/resources/` },
+      { name: countyPageText(generatedCountyPage).heading, url: canonicalUrl },
+    ]);
+    mainEntity = collectionItemList(canonicalUrl, [
+      ...programs.map((program) => ({
+        name: program.program_name,
+        path: resourcePath(program),
+      })),
+      ...help.waitlists.map((waitlist) => ({
+        name: waitlist.agency,
+        path: waitlistPath(waitlist),
+      })),
+      ...help.properties.map((property) => ({
+        name: property.name,
+        path: affordablePropertyPath(property),
+      })),
+    ]);
   } else if (localLandingPage) {
     const programs = localLandingPrograms(localLandingPage, STATIC_PROGRAMS);
     const countyPage = countyLandingPage(localLandingPage.county);

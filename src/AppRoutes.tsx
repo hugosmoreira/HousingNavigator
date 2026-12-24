@@ -13,6 +13,7 @@ export interface PublicPageComponents {
   ResourceDetail: ComponentType;
   AffordableHousing: ComponentType;
   AffordablePropertyDetail: ComponentType;
+  CountyHelp: ComponentType;
   Waitlist: ComponentType;
   WaitlistDetail: ComponentType;
   Mission: ComponentType;
@@ -62,6 +63,7 @@ export default function AppRoutes({
     ResourceDetail,
     AffordableHousing,
     AffordablePropertyDetail,
+    CountyHelp,
     Waitlist,
     WaitlistDetail,
     Mission,
@@ -91,7 +93,7 @@ export default function AppRoutes({
           <Route path="resources/:slug" element={<DeferredRoute><ResourceDetail /></DeferredRoute>} />
           <Route path="affordable-housing" element={<DeferredRoute><AffordableHousing /></DeferredRoute>} />
           <Route path="affordable-housing/:slug" element={<DeferredRoute><AffordablePropertyDetail /></DeferredRoute>} />
-          <Route path="housing-help/:countySlug" element={<DeferredRoute><Resources /></DeferredRoute>} />
+          <Route path="housing-help/:countySlug" element={<DeferredRoute><CountyHelp /></DeferredRoute>} />
           <Route path="housing-help/:countySlug/:serviceSlug" element={<DeferredRoute><Resources /></DeferredRoute>} />
           <Route path="waitlist" element={<DeferredRoute><Waitlist /></DeferredRoute>} />
           <Route path="waitlist/:slug" element={<DeferredRoute><WaitlistDetail /></DeferredRoute>} />

@@ -31,6 +31,13 @@
 # Account/admin routes use the clean SPA shell in spa.html. Keep this allowlist
 # in sync with src/admin/AdminApp.tsx; unknown paths fall through to the custom 404 page.
 
+# Short address for the Oregon county index. Every county page is generated
+# as static HTML, so an unknown /housing-help/ address gets the real 404 page.
+[[redirects]]
+  from = "/oregon"
+  to = "/housing-help/oregon/"
+  status = 301
+
 # Public and account routes.
 [[redirects]]
   from = "/resources"

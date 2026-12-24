@@ -61,8 +61,9 @@ const waitlistPatterns = [
 ];
 
 const localHousingPatterns = [
-  /^src\/pages\/LocalHousingLanding\.tsx$/,
-  /^src\/data\/localLandingPages\.ts$/,
+  /^src\/pages\/(LocalHousingLanding|CountyHelp)\.tsx$/,
+  /^src\/data\/(localLandingPages|countyPages|countyPageContent)\.ts$/,
+  /^src\/utils\/countyHelp\.ts$/,
 ];
 
 function decodeXml(value) {

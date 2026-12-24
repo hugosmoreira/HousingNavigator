@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react';
 import { Search, SlidersHorizontal, X } from 'lucide-react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { usePrograms } from '../hooks/usePrograms';
 import { useClientReady } from '../hooks/useClientReady';
 import { useShowMore } from '../hooks/useShowMore';
 import DirectoryCard from '../components/DirectoryCard';
 import ResourceLocationNotice from '../components/ResourceLocationNotice';
 import ShowMore from '../components/ShowMore';
+import { countyPageFor } from '../data/countyPages';
 import { findLocalLandingPage } from '../data/localLandingPages';
 import { availableCounties, STATE_NAMES, SUPPORTED_STATES, serviceAreaSummary } from '../data/serviceAreas';
 import { madeForHousehold } from '../data/resourceGroups';
@@ -33,6 +34,9 @@ export default function Resources() {
   const [optionsOpen, setOptionsOpen] = useState(false);
   const context = useMemo(() => resourceSearchContext(query, area), [query, area?.state, area?.county, area === undefined]);
   const needsChoice = invalidLink || context.needsChoice;
+  // One chosen county with a page of its own: first calls, waiting lists, rent help and shelter.
+  const countyPage = !needsChoice && context.location?.county
+    ? countyPageFor(context.location.state, context.location.county) : null;
   const hasFilters = !!(query || need !== 'all' || context.locations.length || household || invalidLink);
   // Only counties with a listing of their own, plus the selected one, so a
   // link to a county without listings still shows what it is filtering by.
@@ -127,6 +131,11 @@ export default function Resources() {
 
           <ResourceLocationNotice context={context} onSelect={value => update({ area: value })}
             onUseQuery={() => update({ area: undefined })} />
+          {countyPage && <p className="mt-3 text-sm">
+            <Link to={`${countyPage.path}/`} className="font-semibold text-primary hover:underline">
+              {countyPage.county} County page: who to call first, waiting lists, rent help and shelter
+            </Link>
+          </p>}
           {invalidLink && <p role="alert" className="mt-3 text-sm text-error">
             This link contains an unrecognized filter. Choose your filters above or clear them to continue.
           </p>}
