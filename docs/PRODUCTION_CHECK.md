@@ -1,6 +1,6 @@
 # Production check
 
-A scheduled check that looks at the live site every 15 minutes and opens a
+A scheduled check that looks at the live site every 15 minutes (at minutes 7, 22, 37 and 52) and opens a
 GitHub issue when something is wrong.
 
 - Workflow: `.github/workflows/production-uptime.yml`
