@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, ExternalLink, RefreshCw, XCircle } from 'lucide-react';
+import { readAllPages } from '../../lib/readAllPages';
 import { requireSupabase } from '../../lib/supabaseClient';
 import { WAITLIST_STATUS_LABEL } from '../notifyWaitlistAlert';
 import { loadAutomationHealth } from '../automationHealth';
+import HandCheckList from '../components/HandCheckList';
+import { checkReasonLabel } from '../../../supabase/functions/_shared/checkFailureReasons.ts';
 import { publicPagesChanged } from '../publicPagesStore';
 import type { WaitlistStatus } from '../../types';
 
@@ -72,16 +75,19 @@ export default function AdminReviewQueue() {
     setError(null);
     try {
       const client = await requireSupabase();
-      const [sugRes, health] = await Promise.all([
-        client
-          .from('waitlist_status_suggestions')
-          .select('*')
-          .eq('status', 'pending')
-          .order('updated_at', { ascending: false }),
+      const [sugs, health] = await Promise.all([
+        // Every pending suggestion, in pages so a long queue is never cut.
+        readAllPages<SuggestionRow>((from, to) =>
+          client
+            .from('waitlist_status_suggestions')
+            .select('*')
+            .eq('status', 'pending')
+            .order('updated_at', { ascending: false })
+            .order('id')
+            .range(from, to),
+        ),
         loadAutomationHealth(),
       ]);
-      if (sugRes.error) throw sugRes.error;
-      const sugs = (sugRes.data ?? []) as SuggestionRow[];
       const probs = health.attentionItems
         .filter((item) => item.reason === 'manual_review' && item.latestCheck)
         .map((item) => ({
@@ -159,7 +165,22 @@ export default function AdminReviewQueue() {
         body: {},
       });
       if (fnErr) throw fnErr;
-      const d = (data ?? {}) as { checked?: number; suggested?: number; message?: string };
+      const d = (data ?? {}) as {
+        checked?: number;
+        suggested?: number;
+        message?: string;
+        service_problem?: number;
+        service_reason?: string | null;
+      };
+      if (d.service_problem) {
+        // Our AI service failed (migration 0032). The run stopped. No waitlist was marked as failed.
+        await load();
+        // After load(), because load() clears the error line.
+        setError(
+          `The checker stopped. ${checkReasonLabel(d.service_reason)} This is a problem with our AI service, not with the pages.`,
+        );
+        return;
+      }
       setNotice(
         d.checked
           ? `Checked ${d.checked} waitlist${d.checked === 1 ? '' : 's'} — ${d.suggested ?? 0} new suggestion${(d.suggested ?? 0) === 1 ? '' : 's'}.`
@@ -345,6 +366,7 @@ export default function AdminReviewQueue() {
             ))}
           </ul>
         )}
+        <HandCheckList kind="waitlist" onChanged={load} />
       </section>
     </div>
   );

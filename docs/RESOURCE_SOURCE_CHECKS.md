@@ -236,6 +236,18 @@ fresh without clicking through them one by one.
 
 To pause the schedule: `select cron.unschedule('check-resource-sources');`
 
+## Checker health (migration 0032)
+
+A failure of our AI service (no credit, bad key, rate limit, outage) is now
+recorded as `service_problem` with a reason such as `ai_no_credit`. It does not
+count against the listing and it does not delay the next try. A page that
+cannot be read is still `unreadable`, now with a reason such as `page_blocked`.
+Listings whose page failed 3 or more times in a row appear under **Check by
+hand** in this panel. A daily health check emails the owner when something is
+wrong. Without a model secret, the default model is now `claude-haiku-5-5`.
+Everything is described in [CHECKER_HEALTH.md](CHECKER_HEALTH.md), with the
+deployment steps.
+
 ## Before publishing the pilot
 
 The [September 4 pre-publication review](RESOURCE_PILOT_PREPUBLICATION_REVIEW.md)

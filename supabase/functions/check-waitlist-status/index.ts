@@ -30,16 +30,18 @@
 //     entered as source_url; nothing user-generated reaches the model.
 //
 // Failure modes:
-//   * Missing ANTHROPIC_API_KEY -> every row logs classify_failed; nothing
-//     is suggested and nothing breaks.
-//   * Fetch/model errors affect only that row's log entry.
+//   * AI service problem (no credit, missing or bad key, rate limit, outage)
+//     -> logged once as service_problem with an ai_* reason, the row goes
+//     back in line (no failure count, no delay) and the rest of the run
+//     stops. Scheduled runs then wait before trying again.
+//   * Page fetch errors and unusable AI answers affect only that row's log entry.
 //   * The function never edits waitlists.status directly — only last_checked
 //     and health counters. Status changes go through human review.
 //
 // Deploy:
 //   supabase functions deploy check-waitlist-status --no-verify-jwt
 //   supabase secrets set ANTHROPIC_API_KEY=...
-//   supabase secrets set CLAUDE_MODEL=claude-opus-4-8        # optional
+//   supabase secrets set CLAUDE_MODEL=<model>                 # optional; default claude-haiku-5-5
 //   (INTERNAL_TRIGGER_SECRET, APP_URL, RESEND_* are shared with
 //   send-waitlist-alert; see migration 0012 header for the Vault URL.)
 
@@ -58,12 +60,26 @@ import {
   fetchPublicHttpText,
   verifyEvidenceQuote,
 } from '../_shared/checkerSecurity.ts';
+import {
+  aiServiceProblem,
+  CHECK_REASON_LABELS,
+  pageFailure,
+  safeAiFailureMessage,
+  type AiServiceProblem,
+} from '../_shared/checkFailureReasons.ts';
+import { scheduledRunPause } from '../_shared/checkerHealth.ts';
+import {
+  canReuseWaitlistConfirmation,
+  waitlistPageHash,
+  waitlistPageStateAfterRead,
+  type WaitlistPageState,
+} from '../_shared/waitlistPageReuse.ts';
 
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
 
-interface CheckableWaitlist {
+interface CheckableWaitlist extends WaitlistPageState {
   id: string;
   housing_authority: string;
   program_name: string | null;
@@ -71,6 +87,7 @@ interface CheckableWaitlist {
   source_url: string | null;
   application_link: string | null;
   check_failures: number;
+  last_auto_check_at: string | null;
 }
 
 interface Classification {
@@ -86,7 +103,14 @@ type CheckAction =
   | 'uncertain'
   | 'insufficient_content'
   | 'fetch_failed'
-  | 'classify_failed';
+  | 'classify_failed'
+  | 'service_problem';
+
+// One run of the function. When our AI service fails, the reason is kept here
+// so that no other row in the run calls the AI.
+interface RunState {
+  serviceReason: string | null;
+}
 
 // Tunables. Confidence gates are deliberately conservative: a wrong "open"
 // suggestion wastes admin attention, so unsure results are logged, not queued.
@@ -211,7 +235,8 @@ async function classifyPage(
   const program = wl.program_name ? ` — program: "${wl.program_name}"` : '';
   const response = await anthropic.messages.create({
     model,
-    max_tokens: 1024,
+    // Room for the short JSON answer plus the thinking that current models do by default.
+    max_tokens: 4096,
     system:
       'You verify housing waitlist statuses for a housing-assistance directory. ' +
       'You are given the text of a housing authority web page and the name of one ' +
@@ -273,6 +298,7 @@ async function checkOne(
   model: string,
   appUrl: string,
   wl: CheckableWaitlist,
+  run: RunState,
 ): Promise<CheckOutcome> {
   const url = wl.source_url ?? wl.application_link;
   const now = new Date().toISOString();
@@ -289,6 +315,7 @@ async function checkOne(
       evidence: string;
       evidence_verified: boolean;
       error: string;
+      reason: string;
     }> = {},
   ) {
     const { error } = await admin.from('waitlist_status_checks').insert({
@@ -303,7 +330,7 @@ async function checkOne(
   }
 
   if (!url) {
-    await log('fetch_failed', { error: 'no usable http(s) source_url or application_link' });
+    await log('fetch_failed', { error: 'no usable http(s) source_url or application_link', reason: 'no_source' });
     return { waitlistId: wl.id, action: 'fetch_failed', newSuggestion: false };
   }
 
@@ -313,7 +340,7 @@ async function checkOne(
     pageText = await fetchPageText(url, appUrl);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    await log('fetch_failed', { error: message });
+    await log('fetch_failed', { error: message, reason: pageFailure(err).reason });
     await admin
       .from('waitlists')
       .update({ check_failures: wl.check_failures + 1 })
@@ -324,35 +351,75 @@ async function checkOne(
   if (pageText.length < MIN_PAGE_CHARS) {
     await log('insufficient_content', {
       error: `page text too short (${pageText.length} chars); likely rendered client-side`,
+      reason: 'page_unreadable',
     });
     return { waitlistId: wl.id, action: 'insufficient_content', newSuggestion: false };
   }
 
-  // ---- Classify -----------------------------------------------------------
-  if (!anthropic) {
-    await log('classify_failed', { error: 'ANTHROPIC_API_KEY not configured' });
-    return { waitlistId: wl.id, action: 'classify_failed', newSuggestion: false };
+  // Our AI service failed, or already failed for another row in this run. That
+  // says nothing about this waitlist: put the row back in line (no failure
+  // count, no delay) and let the run stop. Only a real failure is logged.
+  async function serviceProblem(problem: AiServiceProblem | null): Promise<CheckOutcome> {
+    await admin
+      .from('waitlists')
+      .update({ last_auto_check_at: wl.last_auto_check_at })
+      .eq('id', wl.id);
+    if (problem) {
+      run.serviceReason = problem.reason;
+      await log('service_problem', { reason: problem.reason, error: problem.message });
+    }
+    return { waitlistId: wl.id, action: 'service_problem', newSuggestion: false };
   }
 
+  // ---- Unchanged page: confirm again without the AI -------------------------
+  // Same page text, same recorded status, and an AI read in the last 7 days
+  // (see _shared/waitlistPageReuse.ts).
+  const pageHash = await waitlistPageHash(wl, pageText);
+  const reused = canReuseWaitlistConfirmation(wl, pageHash, wl.status);
+
+  // ---- Classify -----------------------------------------------------------
   let result: Classification;
-  try {
-    result = await classifyPage(anthropic, model, wl, pageText);
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    await log('classify_failed', { error: message });
-    return { waitlistId: wl.id, action: 'classify_failed', newSuggestion: false };
+  if (reused) {
+    const evidence = wl.check_page_evidence ?? '';
+    result = { status: wl.status, confidence: 1, evidence, evidenceVerified: evidence !== '' };
+  } else {
+    if (run.serviceReason) return serviceProblem(null);
+    if (!anthropic) {
+      return serviceProblem({ reason: 'ai_auth', message: CHECK_REASON_LABELS.ai_auth });
+    }
+    try {
+      result = await classifyPage(anthropic, model, wl, pageText);
+    } catch (err) {
+      const problem = aiServiceProblem(err);
+      if (problem) return serviceProblem(problem);
+      // Never the provider's error body: only a short safe message is stored.
+      await log('classify_failed', { error: safeAiFailureMessage(err), reason: 'compare_failed' });
+      return { waitlistId: wl.id, action: 'classify_failed', newSuggestion: false };
+    }
   }
 
   const detected = result.status;
-  const shared = {
-    detected_status: detected,
-    confidence: result.confidence,
-    evidence: result.evidence,
-    evidence_verified: result.evidenceVerified,
-  };
+  const shared = reused
+    ? {
+        detected_status: detected,
+        evidence: result.evidence,
+        evidence_verified: result.evidenceVerified,
+        reason: 'page_unchanged',
+      }
+    : {
+        detected_status: detected,
+        confidence: result.confidence,
+        evidence: result.evidence,
+        evidence_verified: result.evidenceVerified,
+      };
 
   // The URL works and the page was readable — clear the failure counter.
-  const clearFailures = wl.check_failures > 0 ? { check_failures: 0 } : {};
+  // A result that is not a confirmation also forgets the stored page, so the
+  // next check asks the AI again.
+  const clearFailures = {
+    ...(wl.check_failures > 0 ? { check_failures: 0 } : {}),
+    ...(wl.check_page_hash ? waitlistPageStateAfterRead(false, pageHash, detected, '', now) : {}),
+  };
 
   const { data: pending } = await admin
     .from('waitlist_status_suggestions')
@@ -365,7 +432,12 @@ async function checkOne(
   if (detected === wl.status && result.confidence >= CONFIRM_MIN_CONFIDENCE) {
     await admin
       .from('waitlists')
-      .update({ last_checked: now.slice(0, 10), ...clearFailures })
+      .update({
+        last_checked: now.slice(0, 10),
+        ...(wl.check_failures > 0 ? { check_failures: 0 } : {}),
+        // Remember the page the AI confirmed. A reused confirmation keeps the date of that AI read.
+        ...(reused ? {} : waitlistPageStateAfterRead(true, pageHash, detected, result.evidence, now)),
+      })
       .eq('id', wl.id);
     if (pending) {
       // A previous detection is stale — the page reads as the recorded
@@ -507,7 +579,8 @@ serve(async (req: Request) => {
   const SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
   const APP_URL = Deno.env.get('APP_URL') ?? 'https://housing-navigator.local';
   const ANTHROPIC_API_KEY = Deno.env.get('ANTHROPIC_API_KEY');
-  const CLAUDE_MODEL = Deno.env.get('CLAUDE_MODEL') ?? 'claude-opus-4-8';
+  // The default is the low-cost model. Production sets CLAUDE_MODEL itself.
+  const CLAUDE_MODEL = Deno.env.get('CLAUDE_MODEL') ?? 'claude-haiku-5-5';
 
   if (!SUPABASE_URL || !SERVICE_ROLE_KEY) {
     return json({ error: 'server misconfigured (missing supabase env)' }, 500);
@@ -556,7 +629,8 @@ serve(async (req: Request) => {
   }
 
   const columns =
-    'id, housing_authority, program_name, status, source_url, application_link, check_failures';
+    'id, housing_authority, program_name, status, source_url, application_link, check_failures, ' +
+    'last_auto_check_at, check_page_hash, check_page_status, check_page_evidence, check_model_read_at';
 
   let targets: CheckableWaitlist[] = [];
   if (body.waitlist_id) {
@@ -570,6 +644,10 @@ serve(async (req: Request) => {
     if (!data) return json({ error: 'waitlist not found' }, 404);
     targets = [data as CheckableWaitlist];
   } else {
+    // After an AI service problem (for example no credit), scheduled runs wait
+    // before they try again. An admin's own run is never held back.
+    const paused = isInternal ? await scheduledRunPause(admin) : null;
+    if (paused) return json({ checked: 0, paused, message: 'waiting after an AI service problem' });
     const cutoff = new Date(Date.now() - CHECK_INTERVAL_HOURS * 3600 * 1000).toISOString();
     const { data, error } = await admin
       .from('waitlists')
@@ -590,12 +668,16 @@ serve(async (req: Request) => {
   const anthropic = ANTHROPIC_API_KEY ? new Anthropic({ apiKey: ANTHROPIC_API_KEY }) : null;
 
   // ---- Run with small concurrency so one slow site can't eat the batch ----
+  // The first row goes alone. If our AI service fails, the rest of the run is
+  // skipped, so an outage costs one failed call and not one per waitlist.
+  const run: RunState = { serviceReason: null };
   const outcomes: CheckOutcome[] = [];
-  for (let i = 0; i < targets.length; i += CONCURRENCY) {
-    const chunk = targets.slice(i, i + CONCURRENCY);
+  for (let i = 0; i < targets.length && !run.serviceReason; ) {
+    const chunk = targets.slice(i, i + (i === 0 ? 1 : CONCURRENCY));
+    i += chunk.length;
     const results = await Promise.all(
       chunk.map((wl) =>
-        checkOne(admin, anthropic, CLAUDE_MODEL, APP_URL, wl).catch((err) => {
+        checkOne(admin, anthropic, CLAUDE_MODEL, APP_URL, wl, run).catch((err) => {
           console.error(
             `[check-waitlist-status] unexpected failure for ${wl.id}: ${err instanceof Error ? err.message : err}`,
           );
@@ -615,6 +697,8 @@ serve(async (req: Request) => {
       (o) => o.action === 'fetch_failed' || o.action === 'classify_failed',
     ).length,
     insufficient_content: outcomes.filter((o) => o.action === 'insufficient_content').length,
+    service_problem: outcomes.filter((o) => o.action === 'service_problem').length,
+    service_reason: run.serviceReason,
     outcomes,
   };
 
