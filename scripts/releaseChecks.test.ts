@@ -15,6 +15,7 @@ describe('release-check configuration', () => {
     expect(pkg.scripts['test:database'].split(' && ')).toEqual([
       'node scripts/testResourceSourceDatabase.mjs',
       'node scripts/testScheduledSourceChecksDatabase.mjs',
+      'node scripts/testCheckerHealthDatabase.mjs',
       'node scripts/testResourcePublicationDatabase.mjs',
       'node scripts/testWaitlistSecurityDatabase.mjs',
       'node scripts/testAffordablePropertyLocationsDatabase.mjs',
@@ -44,6 +45,7 @@ describe('release-check configuration', () => {
     expect(lock.packages['node_modules/@electric-sql/pglite'].dev).toBe(true);
     for (const file of [
       'testResourceSourceDatabase.mjs',
+      'testCheckerHealthDatabase.mjs',
       'testResourcePublicationDatabase.mjs',
       'testWaitlistSecurityDatabase.mjs',
       'testAffordablePropertyLocationsDatabase.mjs',

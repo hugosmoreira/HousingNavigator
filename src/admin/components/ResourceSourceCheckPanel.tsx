@@ -7,6 +7,7 @@ import {
   SOURCE_CHECK_PILOT_IDS,loadAwaitingConfirmation,confirmUnchangedChecks,
   type AwaitingConfirmation,type SourceFinding,type SourceState,
 } from '../resourceSourceChecks';
+import HandCheckList from './HandCheckList';
 
 interface Props { resources:ResourceRow[]; onResourcesChanged:()=>Promise<unknown> }
 const date=(value:string|null)=>value?new Date(value).toLocaleString():'Not yet';
@@ -54,6 +55,12 @@ export default function ResourceSourceCheckPanel({resources,onResourcesChanged}:
         if(stop.current||!mounted.current)break;
         setNotice('Checking '+(i+1)+' of '+ids.length+'… Public information is not being changed.');
         const result=await checkResourceSource(ids[i]);
+        if(result.status==='service_problem'){
+          // Our AI service failed. More checks would fail the same way, so stop here.
+          if(mounted.current){setNotice('');setError('Stopped. '+result.message+' This is a problem with our AI service, not with the page. No listing was marked as failed.');}
+          await load().catch(()=>undefined);
+          return;
+        }
         totals[result.status]=(totals[result.status]??0)+1;
       }
       if(!mounted.current)return;
@@ -134,6 +141,7 @@ export default function ResourceSourceCheckPanel({resources,onResourcesChanged}:
           </div>}
       </>}
     </div>}
+    <HandCheckList kind="resource" onChanged={onResourcesChanged}/>
     <div className="mt-4">
       <h3 className="font-semibold text-sm">{findings.length? 'Changes to review ('+Math.min(findings.length,200)+')':'No pending source-change findings'}</h3>
       {findings.length>200&&<p className="text-sm">Showing the first 200. Resolve findings to load more.</p>}

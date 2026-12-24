@@ -7,6 +7,8 @@ import {
   SOURCE_FIELDS, SOURCE_CHECK_POLICY_VERSION, sourceDigest, sourcePageText,
 } from '../_shared/resourceSourceChecks.ts';
 import { compareResourceSource } from '../_shared/resourceSourceExtractor.ts';
+import { failedSourceCheck } from '../_shared/checkFailureReasons.ts';
+import { scheduledRunPause } from '../_shared/checkerHealth.ts';
 
 const headers = {
   'Access-Control-Allow-Origin': '*',
@@ -75,27 +77,28 @@ async function checkResource(admin: any, apiKey: string, id: string, trigger: 'a
     const metadata={ source_hash:hash,resource_signature:signature,source_url:fetched.finalUrl };
     if (canReuseSourceAnalysis(previous,hash,signature)) {
       // No LLM call, no new finding, no public verification-date change.
-      result={ ...metadata,status:previous.last_status };
+      result={ ...metadata,status:previous.last_status,reason:'page_unchanged' };
     } else {
+      // The default is the low-cost model. Production sets its own model with these secrets.
       const assessment=await compareResourceSource(apiKey,
         Deno.env.get('RESOURCE_SOURCE_MODEL') ?? Deno.env.get('RESOURCE_CURATION_MODEL') ??
-        Deno.env.get('CLAUDE_MODEL') ?? 'claude-opus-4-8',comparison,page);
+        Deno.env.get('CLAUDE_MODEL') ?? 'claude-haiku-5-5',comparison,page);
       const plan=buildSourcePlan(comparison,assessment,page);
       result={ ...metadata,status:plan.status,kind:plan.kind,review_only:plan.reviewOnly,
         summary:plan.summary,before_fields:comparison,proposed_fields:plan.patch,evidence:plan.evidence };
       if (plan.status!=='unchanged') result.fingerprint=await findingFingerprint(fetched.finalUrl,plan,comparison,hash);
     }
-  } catch {
+  } catch (failure) {
     // Avoid exposing DNS/private-address details or treating a fetch failure as closure.
-    result={ status:'unreadable',
-      error:'Could not read or compare this source. Existing information is unchanged; retry is delayed.',
-      retry_after:new Date(Date.now()+retryDelayMs((previous?.failure_count ?? 0)+1)).toISOString() };
+    // A page that could not be read is 'unreadable' and its retry is delayed. A failure of OUR AI
+    // service is 'service_problem': it does not count against the listing and has no retry delay.
+    result=failedSourceCheck(failure,retryDelayMs((previous?.failure_count ?? 0)+1));
   }
   const { data: status,error: saveError }=await admin.rpc('complete_resource_source_check',{
     p_resource_id:id,p_lease_token:lease,p_expected_updated_at:resource.updated_at,p_result:result,
   });
   if (saveError) return { code:500,body:{ error:'Could not save the check. No public content was changed.' } };
-  return { code:200,body:{ status,resource_id:id,message:result.error ?? result.summary ?? 'Source check recorded.' } };
+  return { code:200,body:{ status,resource_id:id,reason:result.reason,message:result.error ?? result.summary ?? 'Source check recorded.' } };
 }
 
 // Two callers: the database schedule (x-internal-secret) or an admin button with ONE existing ID.
@@ -113,17 +116,25 @@ Deno.serve(async (request: Request) => {
   const headerSecret = request.headers.get('x-internal-secret');
   if (internalSecret && headerSecret && await timingSafeEqual(headerSecret,internalSecret)) {
     // Scheduled run: the database decides which published listings are due. The request body is ignored.
+    // After an AI service problem (for example no credit), scheduled runs wait before they try again.
+    const paused = await scheduledRunPause(admin);
+    if (paused) return json({ checked:0,results:[],paused });
     const { data: due,error: dueError } = await admin.rpc('due_resource_source_checks',{ p_limit:SCHEDULED_BATCH });
     if (dueError) return json({ error:'Could not list due resources.' },500);
     const ids = (Array.isArray(due) ? due : []).filter((id): id is string => typeof id === 'string' && RESOURCE_ID.test(id));
-    const results = await Promise.all(ids.map(async (id) => {
+    const runOne = async (id: string) => {
       try {
         const outcome = await checkResource(admin,apiKey,id,'scheduled');
         return { resource_id:id,status:outcome.body.status ?? 'error' };
       } catch {
         return { resource_id:id,status:'error' };
       }
-    }));
+    };
+    // The first listing goes alone. If our AI service fails, the rest of this run is skipped.
+    const results = ids.length ? [await runOne(ids[0])] : [];
+    if (results.length && results[0].status !== 'service_problem') {
+      results.push(...await Promise.all(ids.slice(1).map(runOne)));
+    }
     return json({ checked:results.length,results });
   }
 

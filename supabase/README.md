@@ -174,10 +174,11 @@ One-time setup after applying the migration:
 supabase functions deploy check-waitlist-status --no-verify-jwt
 
 # 2. Function secrets. INTERNAL_TRIGGER_SECRET must equal the Vault value
-#    created for 0009. CLAUDE_MODEL is optional (default claude-opus-4-8;
-#    claude-haiku-4-5 is a ~5x cheaper option for this classification task).
+#    created for 0009. CLAUDE_MODEL is optional. Without it both checkers
+#    use the low-cost default claude-haiku-5-5 (since migration 0032).
+#    Production sets CLAUDE_MODEL itself, and that value wins.
 supabase secrets set ANTHROPIC_API_KEY=sk-ant-...
-supabase secrets set CLAUDE_MODEL=claude-opus-4-8
+supabase secrets set CLAUDE_MODEL=<model name>   # optional
 
 # 3. Vault: tell the cron function where the checker lives (SQL editor):
 #    select vault.create_secret(
@@ -197,5 +198,9 @@ Operational notes:
 - Pages that render client-side (RentCafe-style portals) log
   `insufficient_content` and appear under "Check health" on
   `/admin/review` — those still need a manual look.
+- An AI service problem (no credit, bad key, rate limit, outage) is logged
+  as `service_problem` and never counts against a waitlist. A daily health
+  check emails the owner when something is wrong. See
+  [docs/CHECKER_HEALTH.md](../docs/CHECKER_HEALTH.md).
 - "Run checker now" on `/admin/review` invokes the function with the
   admin's JWT for an immediate batch — handy for testing end to end.

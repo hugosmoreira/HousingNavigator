@@ -98,4 +98,27 @@ describe('buildAutomationHealth', () => {
 
     expect(snapshot.manualReview).toBe(0);
   });
+
+  it('never blames a waitlist for an AI service problem', () => {
+    const snapshot = buildAutomationHealth(
+      [waitlist('fine'), waitlist('blocked', { last_checked: '2026-09-01' })],
+      [
+        // The AI account had no credit. This says nothing about either page.
+        check(1, 'fine', { action: 'service_problem', error: 'The AI account has no credit (HTTP 400).', evidence_verified: false }),
+        check(2, 'blocked', { action: 'service_problem', evidence_verified: false }),
+        // The older page failure is still the latest real result for this waitlist.
+        check(3, 'blocked', { checked_at: '2026-09-03T08:00:00-07:00', action: 'fetch_failed', error: 'HTTP 403', evidence_verified: false }),
+      ],
+      0,
+      NOW,
+    );
+
+    expect(snapshot.manualReview).toBe(1);
+    expect(snapshot.attentionItems).toEqual([
+      expect.objectContaining({ reason: 'manual_review', latestCheck: expect.objectContaining({ id: 3, action: 'fetch_failed' }) }),
+    ]);
+    expect(snapshot.verifiedToday).toBe(0);
+    // The problem still counts as checker activity, so "latest activity" stays honest.
+    expect(snapshot.lastActivityAt).toBe(new Date('2026-09-03T19:00:00-07:00').toISOString());
+  });
 });

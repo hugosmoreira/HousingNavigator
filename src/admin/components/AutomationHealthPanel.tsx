@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import {
   loadAutomationHealth,
+  loadCheckerHealth,
   runWaitlistCheck,
   waitlistLabel,
   type AutomationAttentionItem,
@@ -16,6 +17,12 @@ import {
   type AutomationWaitlist,
   type CheckerResponse,
 } from '../automationHealth';
+import {
+  checkerHealthSummaryLines,
+  evaluateCheckerHealth,
+  type CheckerHealthReport,
+} from '../../../supabase/functions/_shared/checkerHealth.ts';
+import { checkReasonLabel } from '../../../supabase/functions/_shared/checkFailureReasons.ts';
 
 const EMPTY: AutomationHealthSnapshot = {
   waitlists: [],
@@ -29,6 +36,7 @@ const EMPTY: AutomationHealthSnapshot = {
 
 export default function AutomationHealthPanel() {
   const [snapshot, setSnapshot] = useState(EMPTY);
+  const [report, setReport] = useState<CheckerHealthReport | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -39,8 +47,10 @@ export default function AutomationHealthPanel() {
     setLoading(true);
     setError(null);
     try {
-      const next = await loadAutomationHealth();
+      // The checker status is optional: it is missing before migration 0032.
+      const [next, nextReport] = await Promise.all([loadAutomationHealth(), loadCheckerHealth()]);
       setSnapshot(next);
+      setReport(nextReport);
       setSelectedId((current) =>
         current && next.waitlists.some((row) => row.id === current)
           ? current
@@ -68,8 +78,14 @@ export default function AutomationHealthPanel() {
     setNotice(null);
     try {
       const response = await runWaitlistCheck(waitlist.id);
-      setNotice(checkerNotice(waitlist, response));
+      if (!response.service_problem) setNotice(checkerNotice(waitlist, response));
       await load();
+      if (response.service_problem) {
+        // After load(), because load() clears the error line.
+        setError(
+          `${waitlistLabel(waitlist)} was not checked. ${checkReasonLabel(response.service_reason)} This is a problem with our AI service, not with the page.`,
+        );
+      }
     } catch (err) {
       setError(`Could not check ${waitlistLabel(waitlist)}: ${errorMessage(err)}`);
     } finally {
@@ -111,6 +127,8 @@ export default function AutomationHealthPanel() {
           {notice}
         </div>
       )}
+
+      {report && <CheckerStatus report={report} />}
 
       <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <HealthMetric
@@ -218,6 +236,51 @@ export default function AutomationHealthPanel() {
         </div>
       </div>
     </section>
+  );
+}
+
+/** The same state the daily health email reports (migration 0032). */
+function CheckerStatus({ report }: { report: CheckerHealthReport }) {
+  const problems = evaluateCheckerHealth(report);
+  const ok = problems.length === 0;
+  return (
+    <div
+      className={`mt-5 rounded-2xl border px-4 py-4 ${
+        ok ? 'border-green-200 bg-green-50 text-green-900' : 'border-error/30 bg-error/5 text-on-surface'
+      }`}
+    >
+      <h3 className="flex items-center gap-2 text-sm font-bold">
+        {ok ? (
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+        ) : (
+          <AlertTriangle className="h-4 w-4 shrink-0 text-error" />
+        )}
+        Checker status
+      </h3>
+      {ok ? (
+        <p className="mt-1 text-sm">
+          No problems in the last {report.window_hours} hours. You get an email only when
+          something is wrong.
+        </p>
+      ) : (
+        <ul className="mt-2 space-y-3">
+          {problems.map((problem) => (
+            <li key={problem.code} className="text-sm">
+              <p className="font-bold text-error">{problem.title}</p>
+              <p className="mt-0.5">{problem.detail}</p>
+              <p className="mt-0.5">
+                <span className="font-semibold">What to do:</span> {problem.action}
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
+      <ul className="mt-3 space-y-0.5 text-xs opacity-80">
+        {checkerHealthSummaryLines(report).map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

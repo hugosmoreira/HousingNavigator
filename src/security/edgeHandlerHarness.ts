@@ -26,6 +26,8 @@ export function fakeDatabase(initial: Record<string, Row[]> = {}) {
   const rpcResults: Record<string, Result> = {
     claim_admin_alert_invocation: { data: true, error: null },
     claim_waitlist_alert_send: { data: true, error: null },
+    // Migration 0032: the newest AI service problem. Null means scheduled runs do not wait.
+    checker_last_ai_problem: { data: null, error: null },
   };
   const client = {
     auth: {
@@ -128,7 +130,7 @@ const transpiled = new Map<string, { source: string; output: string }>();
  * This is a deterministic Deno API adapter, not a security sandbox for hostile code.
  */
 export function loadEdgeHandler(
-  name: 'check-waitlist-status' | 'send-waitlist-alert' | 'unsubscribe-alerts' | 'check-resource-sources',
+  name: 'check-waitlist-status' | 'send-waitlist-alert' | 'unsubscribe-alerts' | 'check-resource-sources' | 'checker-health',
   options: HarnessOptions = {},
 ) {
   const database = options.database ?? fakeDatabase();
@@ -153,12 +155,13 @@ export function loadEdgeHandler(
   let uuidCount = 0;
   const randomUUID = vi.fn(() => `00000000-0000-4000-8000-${String(++uuidCount).padStart(12, '0')}`);
   let handler: ((request: Request) => Promise<Response>) | undefined;
+  const consoleSpy = { log: vi.fn(), warn: vi.fn(), error: vi.fn() };
   const context = vm.createContext({
     Request, Response, Headers, URL, URLSearchParams, TextEncoder, TextDecoder,
     ReadableStream, AbortController, AbortSignal, setTimeout, clearTimeout,
     fetch: fetchSpy,
     crypto: { subtle: webcrypto.subtle, randomUUID },
-    console: { log: vi.fn(), warn: vi.fn(), error: vi.fn() },
+    console: consoleSpy,
     // Functions written with Deno.serve (instead of the std serve import) register here.
     Deno: { env: { get: (key: string) => env[key] }, resolveDns, serve: (callback: typeof handler) => { handler = callback; } },
   });
@@ -204,5 +207,5 @@ export function loadEdgeHandler(
   };
   load(path.join(functionsRoot, name, 'index.ts'));
   if (!handler) throw new Error(`No serve handler registered by ${name}`);
-  return { handler, database, fetch: fetchSpy, resolveDns, model, createClient, randomUUID };
+  return { handler, database, fetch: fetchSpy, resolveDns, model, createClient, randomUUID, console: consoleSpy };
 }

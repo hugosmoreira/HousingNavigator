@@ -1,4 +1,5 @@
 import { requireSupabase } from '../lib/supabaseClient';
+import type { CheckerHealthReport } from '../../supabase/functions/_shared/checkerHealth.ts';
 
 export type AutomationAction =
   | 'confirmed'
@@ -6,7 +7,8 @@ export type AutomationAction =
   | 'uncertain'
   | 'insufficient_content'
   | 'fetch_failed'
-  | 'classify_failed';
+  | 'classify_failed'
+  | 'service_problem';
 
 export interface AutomationWaitlist {
   id: string;
@@ -53,6 +55,9 @@ export interface CheckerResponse {
   uncertain?: number;
   failed?: number;
   insufficient_content?: number;
+  /** Our AI service failed (migration 0032). The waitlist itself was not judged. */
+  service_problem?: number;
+  service_reason?: string | null;
   message?: string;
   outcomes?: Array<{
     waitlistId: string;
@@ -79,8 +84,11 @@ export function buildAutomationHealth(
   const startOfToday = new Date(now);
   startOfToday.setHours(0, 0, 0, 0);
 
+  // An AI service problem says nothing about a waitlist or its page, so it
+  // never becomes that waitlist's "latest result".
   const latestByWaitlist = new Map<string, AutomationCheck>();
   for (const check of checks) {
+    if (check.action === 'service_problem') continue;
     const current = latestByWaitlist.get(check.waitlist_id);
     if (!current || Date.parse(check.checked_at) > Date.parse(current.checked_at)) {
       latestByWaitlist.set(check.waitlist_id, check);
@@ -183,6 +191,21 @@ export async function loadAutomationHealth(): Promise<AutomationHealthSnapshot> 
     (checksResult.data ?? []) as AutomationCheck[],
     suggestionsResult.count ?? 0,
   );
+}
+
+/**
+ * The same report the daily health email is built from (migration 0032).
+ * Returns null when it is not available, for example before 0032 is applied.
+ */
+export async function loadCheckerHealth(): Promise<CheckerHealthReport | null> {
+  try {
+    const client = await requireSupabase();
+    const { data, error } = await client.rpc('admin_checker_health');
+    if (error || !data || typeof data !== 'object') return null;
+    return data as CheckerHealthReport;
+  } catch {
+    return null;
+  }
 }
 
 export async function runWaitlistCheck(waitlistId: string): Promise<CheckerResponse> {
