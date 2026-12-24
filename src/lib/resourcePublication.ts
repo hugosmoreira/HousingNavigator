@@ -1,4 +1,5 @@
 import type { Program } from '../types';
+import type { PublicPagesStatus } from './publicPageFreshness';
 
 export const PUBLICATION_MANIFEST_PATH = '/.well-known/resource-publication.json';
 export const PUBLICATION_TIMEOUT_MS = 15 * 60_000;
@@ -22,6 +23,8 @@ export interface PublicationStatus {
   removed_count: number;
   requested_at: string | null;
   configured: boolean;
+  /** One state for all public pages. Null or missing before migration 0033 is applied. */
+  pages?: PublicPagesStatus | null;
 }
 
 // Object order, route aliases and database audit fields must not cause rebuilds.
@@ -51,7 +54,7 @@ export function publicationStatus(
   current: Record<string, string>, currentDigest: string,
   manifest: PublicationManifest | null, request: PublicationRequest | null,
   now = Date.now(),
-): Omit<PublicationStatus, 'configured'> {
+): Omit<PublicationStatus, 'configured' | 'pages'> {
   const pending = !!request && request.content_digest === currentDigest &&
     request.outcome !== 'failed' &&
     now - Date.parse(request.requested_at) < PUBLICATION_TIMEOUT_MS;

@@ -13,7 +13,7 @@
     "build": "npm run build:client && npm run build:ssr && npm run prerender && npm run performance:check",
     "build:client": "vite build",
     "build:ssr": "vite build --ssr src/entry-server.tsx --outDir .prerender",
-    "prerender": "tsx scripts/prerender.ts",
+    "prerender": "tsx scripts/prerender.ts && tsx scripts/writePublicPagesManifest.ts",
     "performance:check": "tsx scripts/checkBundleBudget.ts",
     "indexnow": "node scripts/indexNow.mjs",
     "preview": "vite preview",

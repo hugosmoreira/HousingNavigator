@@ -72,7 +72,7 @@ export default function ResourceSourceCheckPanel({resources,onResourcesChanged}:
       const skipped=awaiting.length-count;
       setNotice('Marked '+count+(count===1?' listing':' listings')+' as checked.'+
         (skipped?' '+skipped+' changed since they were checked and were skipped.':'')+
-        ' Use Refresh public pages to update the dates on the public site.');
+        ' The public site shows the new dates after the next refresh of the public pages.');
       await Promise.all([load(),onResourcesChanged()]);
     }catch(failure){setError(failure instanceof Error?failure.message:'Could not mark listings as checked.');}
     finally{setBusy(null);setConfirmingAll(false);}

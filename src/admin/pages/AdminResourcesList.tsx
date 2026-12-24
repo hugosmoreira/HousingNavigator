@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Database, Plus, Search } from 'lucide-react';
 import { DIRECTORY_CATEGORY_LABELS } from '../../data/categoryMap';
@@ -7,8 +7,8 @@ import type { ResourceRow } from '../../services/data/dbTypes';
 import type { DirectoryCategory } from '../../types';
 import ResourceCurationPanel from '../components/ResourceCurationPanel';
 import ResourceSourceCheckPanel from '../components/ResourceSourceCheckPanel';
-import ResourcePublicationPanel, { PUBLICATION_LABELS } from '../components/ResourcePublicationPanel';
-import type { PublicationStatus } from '../../lib/resourcePublication';
+import { resourcePageLabel } from '../publicPages';
+import { publicPagesChanged, usePublicPages } from '../publicPagesStore';
 import { usePagedAdminRows } from '../usePagedAdminRows';
 import {
   BUNDLED_RESOURCE_COUNT,
@@ -36,8 +36,12 @@ export default function AdminResourcesList() {
   } = usePagedAdminRows<ResourceRow>('resources_admin');
   const [query, setQuery] = useState('');
   const [seeding, setSeeding] = useState(false);
-  const [publication, setPublication] = useState<PublicationStatus | null>(null);
+  // Shared with the Public website bar at the top of every admin screen.
+  const { status: publication } = usePublicPages();
   const location = useLocation();
+  // A save, approval or "Mark as checked" reloads the rows. Check the public
+  // pages again so the bar and the Status column never show the older result.
+  useEffect(() => { if (!loading) publicPagesChanged(); }, [rows, loading]);
 
   async function handleSeed() {
     if (
@@ -102,7 +106,6 @@ export default function AdminResourcesList() {
       {location.state?.publicationMessage && (
         <p role="status" className="mb-4 text-sm text-on-surface-variant">{location.state.publicationMessage}</p>
       )}
-      <ResourcePublicationPanel revision={rows} onStatus={setPublication} />
       <ResourceSourceCheckPanel resources={rows} onResourcesChanged={reload} />
       <details className="mb-6">
         <summary className="mb-3 cursor-pointer text-sm font-semibold text-on-surface-variant">Fill missing resource information</summary>
@@ -218,9 +221,7 @@ export default function AdminResourcesList() {
                           row.published && publication?.resources[row.id] === 'live' ? 'bg-green-500' : 'bg-on-surface-variant/50'
                         }`}
                       />
-                      {row.published
-                        ? publication?.resources[row.id] ? PUBLICATION_LABELS[publication.resources[row.id]] : 'Not confirmed'
-                        : 'Draft'}
+                      {row.published ? resourcePageLabel(publication, row.id) : 'Draft'}
                     </span>
                   </td>
                   <td className="px-4 py-3 text-on-surface-variant whitespace-nowrap">

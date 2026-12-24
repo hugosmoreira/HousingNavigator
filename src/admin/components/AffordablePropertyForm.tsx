@@ -15,6 +15,7 @@ import { requireSupabase } from '../../lib/supabaseClient';
 import type { AffordablePropertyRow, WaitlistRow } from '../../services/data/dbTypes';
 import type { BedroomType, PropertyAudience, SupportedState } from '../../types';
 import { localToday, pinProblem, savedPin, type PropertyPin } from '../propertyMapPin';
+import { publicPagesChanged } from '../publicPagesStore';
 import { Field, Select, TextArea, TextInput, Toggle } from './FormField';
 import PropertyMapPin from './PropertyMapPin';
 
@@ -198,6 +199,7 @@ export default function AffordablePropertyForm({
         if (updateError) throw updateError;
         await replaceWaitlist(client, id, linked_waitlist_id);
       }
+      publicPagesChanged();
       navigate(mode === 'new' && id ? `/admin/properties/${id}/edit` : '/admin/properties', { replace: true });
     } catch (err) {
       setError(messageFor(err));
@@ -213,6 +215,7 @@ export default function AffordablePropertyForm({
       const client = await requireSupabase();
       const { error: deleteError } = await client.from('affordable_properties').delete().eq('id', propertyId);
       if (deleteError) throw deleteError;
+      publicPagesChanged();
       navigate('/admin/properties');
     } catch (err) {
       setError(messageFor(err));
