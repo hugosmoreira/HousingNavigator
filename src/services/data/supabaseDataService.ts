@@ -11,6 +11,11 @@
  * restricted at the DB so it cannot select `internal_notes` even via a
  * hand-crafted PostgREST request against the base tables.
  *
+ * Each list is read in pages, in `id` order (see `lib/readAllPages`), because
+ * the API returns at most 1,000 rows per request and gives no error when it
+ * cuts a list. The `service_areas` of a resource arrive inside its own row,
+ * so they are never cut.
+ *
  * Activated by setting `VITE_USE_SUPABASE=true` along with
  * `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`. See
  * `services/data/index.ts` for the env-gated switch.
@@ -37,6 +42,26 @@ const STATIC_RESOURCE_ROUTE_IDS = new Map(
   ]),
 );
 
+/**
+ * Every published row of one public view.
+ *
+ * The paging helper is loaded on demand, together with the data client, on
+ * purpose. The admin screens share the helper, so a normal import would make
+ * it one more file in the list that the first-load script keeps for every
+ * public page, and that script is at its size limit
+ * (scripts/checkBundleBudget.ts). Loaded this way, it costs the first page
+ * nothing and adds no waiting: the much larger data client loads alongside.
+ */
+async function readPublished<T>(view: string): Promise<T[]> {
+  const [client, { readAllPages }] = await Promise.all([
+    requireSupabase(),
+    import('../../lib/readAllPages'),
+  ]);
+  return readAllPages<T>((from, to) =>
+    client.from(view).select('*').eq('published', true).order('id').range(from, to),
+  );
+}
+
 function attachStableResourceRoute(row: ResourceRow) {
   const program = programFromResourceRow(row);
   const routeId = STATIC_RESOURCE_ROUTE_IDS.get(
@@ -47,13 +72,7 @@ function attachStableResourceRoute(row: ResourceRow) {
 
 export const supabaseDataService: DataService = {
   async getPrograms() {
-    const client = await requireSupabase();
-    const { data, error } = await client
-      .from('resources_public')
-      .select('*')
-      .eq('published', true);
-    if (error) throw error;
-    return ((data ?? []) as ResourceRow[]).map(attachStableResourceRoute);
+    return (await readPublished<ResourceRow>('resources_public')).map(attachStableResourceRoute);
   },
 
   async getDecisionRules() {
@@ -61,22 +80,12 @@ export const supabaseDataService: DataService = {
   },
 
   async getWaitlists() {
-    const client = await requireSupabase();
-    const { data, error } = await client
-      .from('waitlists_public')
-      .select('*')
-      .eq('published', true);
-    if (error) throw error;
-    return ((data ?? []) as WaitlistRow[]).map(waitlistFromRow);
+    return (await readPublished<WaitlistRow>('waitlists_public')).map(waitlistFromRow);
   },
 
   async getAffordableProperties() {
-    const client = await requireSupabase();
-    const { data, error } = await client
-      .from('affordable_properties_public')
-      .select('*')
-      .eq('published', true);
-    if (error) throw error;
-    return ((data ?? []) as AffordablePropertyRow[]).map(affordablePropertyFromRow);
+    return (await readPublished<AffordablePropertyRow>('affordable_properties_public')).map(
+      affordablePropertyFromRow,
+    );
   },
 };

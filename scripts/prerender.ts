@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { BUILD_INFO_PATH, createBuildInfo } from './buildInfo.mjs';
 import { buildRouteShells } from './routeShells';
 import { resourcePath } from '../src/lib/entityRoutes';
 import { resourceDigests, publicationDigest } from '../src/lib/resourcePublication';
@@ -204,5 +205,21 @@ writeFileSync(join(deployMarkerDir, 'resource-publication.json'), JSON.stringify
   version: 1, generated_at: new Date().toISOString(),
   digest: await publicationDigest(digests), resources: publicationResources,
 }) + '\n', 'utf8');
+
+// Build facts for the production check (scripts/checkProduction.mjs): when
+// this build ran, from which commit, and how many listings the rendered
+// snapshot had. It is a plain file, not a route, so it gets no page and no
+// sitemap entry. Netlify provides COMMIT_REF; a local build records null.
+const snapshotCount = (file: string) =>
+  (JSON.parse(readFileSync(join(repoRoot, 'src/data', file), 'utf8')) as unknown[]).length;
+const buildInfo = createBuildInfo({
+  commit: process.env.COMMIT_REF,
+  counts: {
+    resources: publicPrograms.length,
+    waitlists: snapshotCount('waitlists.json'),
+    properties: snapshotCount('affordableProperties.json'),
+  },
+});
+writeFileSync(join(distDir, BUILD_INFO_PATH.slice(1)), JSON.stringify(buildInfo, null, 2) + '\n', 'utf8');
 
 console.log(`Prerendered ${routes.length} indexable routes and generated sitemap.xml.`);

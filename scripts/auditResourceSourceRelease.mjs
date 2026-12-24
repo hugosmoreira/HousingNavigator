@@ -3,6 +3,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { parse } from 'dotenv';
+import { readAllRows } from './readAllRows.mjs';
 
 const [mode, envPath, baselinePath] = process.argv.slice(2);
 if (!['before', 'after', 'results'].includes(mode) || !envPath || !baselinePath) {
@@ -20,10 +21,9 @@ async function request(path, key = service) {
     headers: { apikey: key, Authorization: `Bearer ${key}` },
   });
 }
-async function rows(table, query = 'select=*&order=id.asc', key = service) {
-  const response = await request(`${table}?${query}`, key);
-  if (!response.ok) throw new Error(`${table}: HTTP ${response.status}`);
-  return response.json();
+// Every page, in a fixed order: a list cut at 1,000 rows would hide a changed or missing record.
+function rows(table, query = 'select=*', key = service, order = 'id') {
+  return readAllRows({ baseUrl: base, key, table, query, order });
 }
 function canonical(value) {
   if (Array.isArray(value)) return value.map(canonical);
@@ -71,8 +71,8 @@ if (mode === 'before') {
 } else {
   const filter = `resource_id=in.(${pilotIds.join(',')})`;
   console.log(JSON.stringify({
-    states: await rows('resource_source_states', `select=resource_id,last_attempted_at,last_success_at,last_status,last_confirmed_at,failure_count,retry_after&${filter}`),
+    states: await rows('resource_source_states', `select=resource_id,last_attempted_at,last_success_at,last_status,last_confirmed_at,failure_count,retry_after&${filter}`, service, 'resource_id'),
     findings: await rows('resource_source_findings', `select=id,resource_id,resource_name,kind,resolution,review_only,source_url,proposed_fields,evidence,summary&${filter}`),
-    attempts: await rows('resource_source_attempts', `select=resource_id,checked_at,outcome,error&${filter}&order=checked_at.asc`),
+    attempts: await rows('resource_source_attempts', `select=resource_id,checked_at,outcome,error&${filter}`, service, 'checked_at,id'),
   }, null, 2));
 }

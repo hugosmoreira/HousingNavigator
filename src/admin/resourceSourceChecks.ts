@@ -1,3 +1,4 @@
+import { readAllPages } from '../lib/readAllPages';
 import { requireSupabase } from '../lib/supabaseClient';
 import { edgeFunctionError } from './curateResources';
 
@@ -37,9 +38,12 @@ export async function resolveSourceFinding(id:string,action:'accept'|'dismiss'|'
 export interface AwaitingConfirmation { resource_id:string; resource_name:string; checked_on:string; source_url:string|null }
 export async function loadAwaitingConfirmation():Promise<AwaitingConfirmation[]> {
   const client=await requireSupabase();
-  const {data,error}=await client.rpc('resource_checks_awaiting_confirmation');
-  if(error) throw new Error(error.message);
-  return (data ?? []) as AwaitingConfirmation[];
+  // In pages, so a long list is never cut at the API's 1,000-row limit.
+  return readAllPages<AwaitingConfirmation>(async(from,to)=>{
+    const {data,error}=await client.rpc('resource_checks_awaiting_confirmation')
+      .order('resource_name').order('resource_id').range(from,to);
+    return {data,error:error?new Error(error.message):null};
+  });
 }
 /** Sets "Last verified" to the date each page was read. The database skips any listing edited since. */
 export async function confirmUnchangedChecks(ids:string[]):Promise<number> {

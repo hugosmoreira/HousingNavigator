@@ -35,6 +35,7 @@ import {
   reviewPropertyLocation,
   type ReviewedProperty,
 } from './propertyLocationReview';
+import { readAllRows } from './readAllRows.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const snapshotPath = join(repoRoot, 'src', 'data', 'affordableProperties.json');
@@ -60,15 +61,14 @@ async function loadProperties(): Promise<{ from: string; properties: ReviewedPro
   if (new URL(supabaseUrl).protocol !== 'https:') {
     throw new Error('VITE_SUPABASE_URL must use HTTPS.');
   }
-  const response = await fetch(
-    `${supabaseUrl}/rest/v1/affordable_properties_public?select=${encodeURIComponent(COLUMNS)}&published=eq.true&order=name`,
-    {
-      headers: { apikey: anonKey, Authorization: `Bearer ${anonKey}` },
-      signal: AbortSignal.timeout(20_000),
-    },
-  );
-  if (!response.ok) throw new Error(`The public property view returned ${response.status}.`);
-  const rows = (await response.json()) as PublicRow[];
+  const rows = await readAllRows<PublicRow>({
+    baseUrl: supabaseUrl,
+    key: anonKey,
+    table: 'affordable_properties_public',
+    query: `select=${encodeURIComponent(COLUMNS)}&published=eq.true`,
+    // Names can repeat, so `id` breaks ties and keeps the pages stable.
+    order: 'name,id',
+  });
   return {
     from: 'the live public property view',
     properties: rows.map((row) => ({

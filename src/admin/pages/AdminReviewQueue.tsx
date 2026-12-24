@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, ExternalLink, RefreshCw, XCircle } from 'lucide-react';
+import { readAllPages } from '../../lib/readAllPages';
 import { requireSupabase } from '../../lib/supabaseClient';
 import { WAITLIST_STATUS_LABEL } from '../notifyWaitlistAlert';
 import { loadAutomationHealth } from '../automationHealth';
@@ -71,16 +72,19 @@ export default function AdminReviewQueue() {
     setError(null);
     try {
       const client = await requireSupabase();
-      const [sugRes, health] = await Promise.all([
-        client
-          .from('waitlist_status_suggestions')
-          .select('*')
-          .eq('status', 'pending')
-          .order('updated_at', { ascending: false }),
+      const [sugs, health] = await Promise.all([
+        // Every pending suggestion, in pages so a long queue is never cut.
+        readAllPages<SuggestionRow>((from, to) =>
+          client
+            .from('waitlist_status_suggestions')
+            .select('*')
+            .eq('status', 'pending')
+            .order('updated_at', { ascending: false })
+            .order('id')
+            .range(from, to),
+        ),
         loadAutomationHealth(),
       ]);
-      if (sugRes.error) throw sugRes.error;
-      const sugs = (sugRes.data ?? []) as SuggestionRow[];
       const probs = health.attentionItems
         .filter((item) => item.reason === 'manual_review' && item.latestCheck)
         .map((item) => ({
