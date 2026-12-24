@@ -95,7 +95,7 @@ function fakeSite({
   return { fetchImpl, requests };
 }
 
-const check = (site) => runProductionCheck({ fetchImpl: site.fetchImpl, now: NOW });
+const check = (site) => runProductionCheck({ fetchImpl: site.fetchImpl, now: NOW, retryDelayMs: 0 });
 
 describe('production check', () => {
   it('passes a healthy site without warnings', async () => {
@@ -301,11 +301,44 @@ describe('production check', () => {
         throw new TypeError('fetch failed');
       },
       now: NOW,
+      retryDelayMs: 0,
     });
 
     expect(report.passed).toEqual([]);
     expect(report.failures).toContain('/ could not be reached (fetch failed).');
     expect(report.failures).toContain('The public data was not checked because the home page did not load.');
+  });
+
+  it('tries a lost connection again before it calls the site down', async () => {
+    const site = fakeSite();
+    const seen = new Set();
+    const report = await runProductionCheck({
+      // The first request for every address fails. The second one works.
+      fetchImpl: async (url, init) => {
+        const key = String(url);
+        if (!seen.has(key)) {
+          seen.add(key);
+          throw new TypeError('fetch failed', { cause: { code: 'ECONNRESET' } });
+        }
+        return site.fetchImpl(url, init);
+      },
+      now: NOW,
+      retryDelayMs: 0,
+    });
+
+    expect(report.failures).toEqual([]);
+  });
+
+  it('names the network reason when every try fails', async () => {
+    const report = await runProductionCheck({
+      fetchImpl: async () => {
+        throw new TypeError('fetch failed', { cause: { code: 'ECONNRESET' } });
+      },
+      now: NOW,
+      retryDelayMs: 0,
+    });
+
+    expect(report.failures).toContain('/ could not be reached (fetch failed, ECONNRESET).');
   });
 });
 

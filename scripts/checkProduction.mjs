@@ -29,6 +29,9 @@ export const PRERENDER_MARKER = 'data-ssr="true"';
 
 const USER_AGENT = 'HousingNavigator-Uptime/2.0';
 const REQUEST_TIMEOUT_MS = 15_000;
+// One lost connection is not an outage: a request is tried this many times.
+const REQUEST_ATTEMPTS = 3;
+const RETRY_DELAY_MS = 2_000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const ROTATION_MS = 15 * 60 * 1000;
 const INDEXNOW_KEY = 'e060bb774e804994906a00517eb1de56';
@@ -66,16 +69,45 @@ function messageOf(error) {
   return error instanceof Error ? error.message : String(error);
 }
 
+/** The short network reason behind a failed request, for example ECONNRESET. Never an address or a key. */
+function causeOf(error) {
+  const cause = error instanceof Error ? error.cause : undefined;
+  const code = cause && typeof cause === 'object' ? (cause.code ?? cause.name) : undefined;
+  return typeof code === 'string' && /^[A-Za-z0-9_]{1,60}$/.test(code) ? `, ${code}` : '';
+}
+
+const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+
+/**
+ * Wraps fetch so that a request that fails on the network is tried again,
+ * because one lost connection is not an outage. Every try gets its own time
+ * limit. An answer from the server, including an error page, is returned at
+ * once and is never retried. All requests of this check are reads.
+ */
+function withRetries(fetchImpl, retryDelayMs) {
+  return async (url, init = {}) => {
+    let lastError;
+    for (let attempt = 1; attempt <= REQUEST_ATTEMPTS; attempt += 1) {
+      try {
+        return await fetchImpl(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+      } catch (error) {
+        lastError = error;
+        if (attempt < REQUEST_ATTEMPTS) await pause(retryDelayMs * attempt);
+      }
+    }
+    throw lastError;
+  };
+}
+
 async function get(context, path, accept) {
   const url = /^https?:\/\//.test(path) ? path : `${context.baseUrl}${path}`;
   try {
     return await context.fetchImpl(url, {
       headers: { Accept: accept, 'User-Agent': USER_AGENT },
       redirect: 'follow',
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
   } catch (error) {
-    throw new Error(`${path} could not be reached (${messageOf(error)}).`);
+    throw new Error(`${path} could not be reached (${messageOf(error)}${causeOf(error)}).`);
   }
 }
 
@@ -375,15 +407,20 @@ async function checkLastBuild(context, report, liveCounts) {
 // --- The whole check ---------------------------------------------------------
 
 /**
- * @param {{ baseUrl?: string, fetchImpl?: typeof fetch, now?: Date }} [options]
+ * @param {{ baseUrl?: string, fetchImpl?: typeof fetch, now?: Date, retryDelayMs?: number }} [options]
  * @returns {Promise<{ passed: string[], warnings: string[], failures: string[] }>}
  */
 export async function runProductionCheck({
   baseUrl = DEFAULT_SITE,
   fetchImpl = fetch,
   now = new Date(),
+  retryDelayMs = RETRY_DELAY_MS,
 } = {}) {
-  const context = { baseUrl: baseUrl.replace(/\/+$/, ''), fetchImpl, now };
+  const context = {
+    baseUrl: baseUrl.replace(/\/+$/, ''),
+    fetchImpl: withRetries(fetchImpl, retryDelayMs),
+    now,
+  };
   const [home, ...otherPages] = PAGES;
   // The home page is requested once. Its HTML also tells the data check which
   // script files to read.
