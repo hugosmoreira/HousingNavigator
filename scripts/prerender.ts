@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { buildRouteShells } from './routeShells';
 import { resourcePath } from '../src/lib/entityRoutes';
 import { resourceDigests, publicationDigest } from '../src/lib/resourcePublication';
 import type { Program } from '../src/types';
@@ -133,6 +134,9 @@ const spaHtml = applyMetadata(
   spaMetadata,
 );
 writeFileSync(join(distDir, 'spa.html'), spaHtml, 'utf8');
+for (const shell of buildRouteShells(clientTemplate, serverEntry.metadataFor, applyMetadata)) {
+  writeFileSync(join(distDir, shell.file), shell.html, 'utf8');
+}
 
 // Netlify exposes COMMIT_REF during production builds. The IndexNow workflow
 // polls this uncached marker so it never notifies search engines before the

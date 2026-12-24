@@ -56,7 +56,7 @@ describe('Netlify application routing', () => {
     const block = redirectBlockFor(route);
 
     expect(block).toBeDefined();
-    expect(block).toContain('to = "/spa.html"');
+    expect(block).toContain(route === '/map' ? 'to = "/spa-map.html"' : 'to = "/spa.html"');
     expect(block).toContain('status = 200');
   });
 

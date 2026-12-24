@@ -12,6 +12,8 @@ import {
 } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { useWaitlists } from '../hooks/useWaitlists';
+import { useListingLookup, WAITLIST_LISTINGS } from '../hooks/useListingLookup';
+import RouteLoading from '../components/RouteLoading';
 import { useAffordableProperties } from '../hooks/useAffordableProperties';
 import { WAITLIST_TYPE_LABELS } from '../data/affordableHousing';
 import { affordablePropertyPath, findWaitlistBySlug } from '../lib/entityRoutes';
@@ -39,13 +41,12 @@ function formatDate(iso: string): string | null {
 
 export default function WaitlistDetail() {
   const { slug = '' } = useParams();
-  const { waitlists, loading, error } = useWaitlists();
+  const { waitlists, settled, error } = useWaitlists();
   const { properties } = useAffordableProperties();
   const waitlist = findWaitlistBySlug(waitlists, slug);
 
-  if (!waitlist && loading) {
-    return <p className="mx-auto max-w-6xl px-6 py-16 text-on-surface-variant">Loading waitlist…</p>;
-  }
+  const lookup = useListingLookup(WAITLIST_LISTINGS, slug, waitlist, settled);
+  if (lookup === 'loading') return <RouteLoading />;
 
   if (!waitlist) return <NotFound />;
 

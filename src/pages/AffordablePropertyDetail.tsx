@@ -27,6 +27,8 @@ import {
   PROPERTY_AUDIENCE_LABELS,
 } from '../data/affordableHousing';
 import { useAffordableProperties } from '../hooks/useAffordableProperties';
+import { PROPERTY_LISTINGS, useListingLookup } from '../hooks/useListingLookup';
+import RouteLoading from '../components/RouteLoading';
 import { useWaitlists } from '../hooks/useWaitlists';
 import {
   affordablePropertySlug,
@@ -55,13 +57,12 @@ function formatDate(value: string | undefined): string | null {
 
 export default function AffordablePropertyDetail() {
   const { slug = '' } = useParams();
-  const { properties, loading, error } = useAffordableProperties();
+  const { properties, settled, error } = useAffordableProperties();
   const { waitlists } = useWaitlists();
   const property = findAffordablePropertyBySlug(properties, slug);
 
-  if (!property && loading) {
-    return <p className="mx-auto max-w-6xl px-6 py-16 text-on-surface-variant">Loading property…</p>;
-  }
+  const lookup = useListingLookup(PROPERTY_LISTINGS, slug, property, settled);
+  if (lookup === 'loading') return <RouteLoading />;
   if (!property) return <NotFound />;
 
   const linkedWaitlist = property.waitlist_id
