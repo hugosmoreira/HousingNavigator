@@ -39,9 +39,8 @@ export default function Home() {
               Housing help, finally easy to search.
             </h1>
             <p className="text-lg text-on-surface-variant font-body mb-8 leading-relaxed max-w-xl">
-              Search a verified directory of rent assistance, shelter, and legal aid —
-              and follow housing waitlist application updates.
-              Expanding across Oregon and Washington, without the 211 runaround.
+              Search rent help, shelter, and legal aid across Oregon and Washington.
+              See which housing waiting lists are open, and get an email when one opens.
             </p>
             <div className="flex flex-col sm:flex-row gap-4">
               <Link to="/resources/" className="inline-flex items-center justify-center gap-2 bg-primary text-on-primary px-8 py-4 rounded-full font-semibold text-base shadow-[0px_8px_24px_rgba(0,83,221,0.15)] hover:bg-primary-dim hover:shadow-[0px_12px_32px_rgba(0,83,221,0.25)] transition-all duration-300 transform hover:-translate-y-0.5 text-center">
@@ -174,9 +173,9 @@ export default function Home() {
               <div className="w-14 h-14 bg-surface-container-low rounded-xl flex items-center justify-center text-primary mb-6">
                 <ShieldCheck className="w-7 h-7" aria-hidden="true" />
               </div>
-              <h3 className="text-xl font-headline font-bold text-on-surface mb-3">Verified, not vibes</h3>
+              <h3 className="text-xl font-headline font-bold text-on-surface mb-3">Checked, with the source</h3>
               <p className="text-on-surface-variant leading-relaxed text-sm">
-                See each listing’s source and recorded review date. Confirm current availability with the provider.
+                Each listing shows where the information came from and the date we last checked it. Always confirm with the provider.
               </p>
             </div>
           </div>
@@ -259,7 +258,7 @@ export default function Home() {
                   <ShieldCheck className="w-7 h-7" aria-hidden="true" />
                 </div>
                 <div>
-                  <h3 className="font-headline font-bold text-on-surface text-lg">Verified resources</h3>
+                  <h3 className="font-headline font-bold text-on-surface text-lg">Sources and dates on every listing</h3>
                   <p className="text-sm text-on-surface-variant mt-1 leading-relaxed">Check recorded review dates and official sources before relying on a listing. Availability can change between reviews.</p>
                 </div>
               </div>

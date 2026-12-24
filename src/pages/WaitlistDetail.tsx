@@ -14,7 +14,8 @@ import { Link, useParams } from 'react-router-dom';
 import { useWaitlists } from '../hooks/useWaitlists';
 import { useAffordableProperties } from '../hooks/useAffordableProperties';
 import { WAITLIST_TYPE_LABELS } from '../data/affordableHousing';
-import { affordablePropertyPath, findWaitlistBySlug } from '../lib/entityRoutes';
+import ReportListingLink from '../components/ReportListingLink';
+import { affordablePropertyPath, findWaitlistBySlug, waitlistPath } from '../lib/entityRoutes';
 import type { WaitlistStatus } from '../types';
 import NotFound from './NotFound';
 
@@ -170,6 +171,7 @@ export default function WaitlistDetail() {
                 Review the listed source <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
               </a>
             )}
+            <ReportListingLink name={waitlist.agency} path={waitlistPath(waitlist)} className="mt-2" />
           </section>
 
           {waitlist.website && (

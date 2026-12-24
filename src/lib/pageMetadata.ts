@@ -12,8 +12,9 @@ import {
   waitlistPath,
 } from './entityRoutes';
 import type { AffordableProperty, Program, WaitlistEntry } from '../types';
+import { SITE_URL } from './siteUrl';
 
-export const SITE_URL = 'https://housingnavigator.us';
+export { SITE_URL };
 export const SOCIAL_IMAGE_URL = `${SITE_URL}/social-card.png`;
 export const SOCIAL_IMAGE_ALT =
   'Housing Navigator — find housing help and track waitlists';
@@ -40,7 +41,7 @@ export const INDEXABLE_PAGE_METADATA: Record<string, PageMetadata> = {
   '/': {
     title: 'Housing Help & Waitlists in Oregon & Washington | Housing Navigator',
     description:
-      'Search verified rent assistance, shelter, legal aid, affordable apartment, and housing waitlist information across Oregon and Washington.',
+      'Search rent assistance, shelter, legal aid, affordable apartment, and housing waitlist information across Oregon and Washington.',
     index: true,
   },
   '/resources': {
@@ -52,7 +53,7 @@ export const INDEXABLE_PAGE_METADATA: Record<string, PageMetadata> = {
   '/affordable-housing': {
     title: 'Affordable apartments in Oregon & Washington | Housing Navigator',
     description:
-      'Find verified income-restricted apartment properties, bedroom sizes, eligibility, income limits, and application information in Oregon and Washington.',
+      'Find income-restricted apartment properties, bedroom sizes, eligibility, income limits, and application information in Oregon and Washington.',
     index: true,
   },
   '/waitlist': {
@@ -76,6 +77,12 @@ export const INDEXABLE_PAGE_METADATA: Record<string, PageMetadata> = {
   '/accessibility': {
     title: 'Accessibility | Housing Navigator',
     description: 'Read Housing Navigator\'s accessibility commitment and supported features.',
+    index: true,
+  },
+  '/contact': {
+    title: 'Contact Housing Navigator',
+    description:
+      'Tell Housing Navigator about a wrong or out-of-date listing, a missing program or waiting list, or a problem using the site.',
     index: true,
   },
   '/privacy': {
@@ -136,7 +143,7 @@ const PRIVATE_PAGE_METADATA: Record<string, PageMetadata> = {
   '/map': {
     title: 'Explore the affordable housing map | Housing Navigator',
     description:
-      'Explore verified affordable apartment properties across Portland on an interactive 2D and 3D map.',
+      'Explore affordable apartment properties across Portland on an interactive 2D and 3D map.',
     index: false,
   },
 };

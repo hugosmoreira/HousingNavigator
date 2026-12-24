@@ -11,9 +11,15 @@ waitlist statuses, or a simulated saved-resource state in JSX.
   hydration, then request the configured data adapter during browser idle time.
   With Supabase enabled, the adapter reads only published rows from public views.
   Static mode continues to use the bundled catalog; it is not a live source check.
-- `homePreviews.ts` selects one resource and up to three waitlists by their
-  recorded review/check dates, newest first, with a stable ID tie-breaker.
-  There is no provider-name or provider-ID allowlist. Input arrays are not mutated.
+- `homePreviews.ts` selects one resource by its recorded review date, newest
+  first, with a stable ID tie-breaker.
+- It selects up to three waitlists, at most one per provider (`housing_authority`,
+  or the agency name when that is empty), so one provider's buildings cannot fill
+  the preview. Open lists come first, then limited, then closed or unknown. Within
+  each group the most recently checked list wins, and a provider in a county not
+  yet shown is taken before a second provider from the same county. Ties resolve
+  by ID, so the prerendered page and the browser pick the same lists.
+- There is no provider-name or provider-ID allowlist. Input arrays are not mutated.
 - Names, descriptions, service areas, categories, program types, dates, and routes
   come from those records and existing presentation helpers. The hero waitlist
   and first tracker-preview row use the same record and status formatter.
