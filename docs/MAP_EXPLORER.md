@@ -2,11 +2,11 @@
 
 An interactive 2D/3D map of affordable housing in Portland, with a second
 "Explore the data" view. It is a client-only route inside the existing app
-and layout, linked from the main navigation as **Explore map** ("Map" between
-the `lg` and `xl` breakpoints so the bar stays on one line).
+and layout, linked from the main navigation as **Portland map**, because the
+rest of the site is statewide and the map is not.
 
-**Status: preview.** `/map` is served from `spa.html` and marked `noindex`
-while it is evaluated. Page views are counted under the analytics page name
+**Status: preview.** `/map` is served from `spa-map.html` (built by
+`scripts/routeShells.ts`) and marked `noindex` while it is evaluated. Page views are counted under the analytics page name
 `map`, so usage can be compared with the rest of the site.
 
 ## What visitors can do
