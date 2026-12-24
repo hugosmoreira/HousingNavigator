@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const read = (path: string) => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
@@ -69,5 +69,37 @@ describe('release-check configuration', () => {
     const actions = [...workflow.matchAll(/uses: ([^\s]+)@([^\s]+)/g)];
     expect(actions).toHaveLength(2);
     for (const [, , revision] of actions) expect(revision).toMatch(/^[a-f0-9]{40}$/);
+  });
+
+  it('keeps the build hook out of every workflow and behind a database claim', () => {
+    const workflowDir = new URL('../.github/workflows/', import.meta.url);
+    for (const file of readdirSync(workflowDir)) {
+      expect(readFileSync(new URL(file, workflowDir), 'utf8'), file).not.toMatch(/BUILD_HOOK|build_hooks/i);
+    }
+    // Only the shared helper talks to the hook, and each function claims first.
+    const functionDir = new URL('../netlify/functions/', import.meta.url);
+    for (const file of readdirSync(functionDir)) {
+      const source = readFileSync(new URL(file, functionDir), 'utf8');
+      expect(source, file).not.toMatch(/build_hooks|trigger_branch/);
+      const claims = [...source.matchAll(/rpc\/(claim_\w+|run_public_page_schedule)/g)];
+      const builds = [...source.matchAll(/await startBuild\(/g)];
+      expect(builds.length, file).toBeGreaterThan(0);
+      expect(claims.length, file).toBeGreaterThanOrEqual(builds.length);
+      for (const build of builds) expect(source.lastIndexOf('claim', build.index), file).toBeGreaterThan(-1);
+      expect(source.indexOf(claims[0][0]), file).toBeLessThan(builds[0].index!);
+    }
+    expect(read('netlify/lib/publicPages.ts').match(/build_hooks/g)).toHaveLength(1); // validBuildHook only
+  });
+
+  it('writes the public page manifest in every build and never serves it stale', () => {
+    expect(pkg.scripts.prerender).toBe('tsx scripts/prerender.ts && tsx scripts/writePublicPagesManifest.ts');
+    expect(pkg.scripts.build).toContain('npm run prerender');
+    expect(netlify).toMatch(/for = "\/\.well-known\/public-pages\.json"\s+\[headers\.values\]\s+Cache-Control = "no-store, max-age=0"/);
+  });
+
+  it('runs the refresh check on a nightly Netlify schedule, at most once a day', () => {
+    const source = read('netlify/functions/public-pages-schedule.ts');
+    const schedule = source.match(/export const config = \{ schedule: '([^']+)' \};/)?.[1];
+    expect(schedule).toMatch(/^\d{1,2} \d{1,2} \* \* \*$/);
   });
 });

@@ -9,7 +9,7 @@ import type { ResourceRow } from '../../services/data/dbTypes';
 import type { ApplicationMethod, DirectoryCategory, ServiceArea } from '../../types';
 import { Field, Select, TextArea, TextInput, Toggle } from './FormField';
 import ServiceAreaPicker from './ServiceAreaPicker';
-import { refreshAfterResourceSave } from '../resourcePublication';
+import { refreshAfterResourceSave } from '../publicPagesStore';
 import ResourcePreview from './ResourcePreview';
 
 const APPLICATION_METHODS: Array<{ value: ApplicationMethod; label: string }> = [

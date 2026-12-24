@@ -6,6 +6,7 @@ import { WAITLIST_STATUS_LABEL } from '../notifyWaitlistAlert';
 import { loadAutomationHealth } from '../automationHealth';
 import HandCheckList from '../components/HandCheckList';
 import { checkReasonLabel } from '../../../supabase/functions/_shared/checkFailureReasons.ts';
+import { publicPagesChanged } from '../publicPagesStore';
 import type { WaitlistStatus } from '../../types';
 
 /**
@@ -131,6 +132,8 @@ export default function AdminReviewQueue() {
         p_expected_suggested_status: suggestion.suggested_status,
       });
       if (rpcErr) throw rpcErr;
+      // An approved status change is public. Update the Public website bar now.
+      if (approve) publicPagesChanged();
       setSuggestions((prev) => prev.filter((s) => s.id !== suggestion.id));
       setNotice(
         approve

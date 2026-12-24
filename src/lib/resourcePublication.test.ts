@@ -59,6 +59,8 @@ function fixture(options: { admin?: boolean; hookFail?: boolean; duplicate?: boo
     const response = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status });
     if (url.endsWith('/auth/v1/user')) return response({ id: 'admin' }, options.invalidToken ? 401 : 200);
     if (url.endsWith('/rpc/is_admin')) return response(options.admin !== false);
+    // Migration 0033 is not applied in this fixture: these tests cover the 0028 flow that must keep working.
+    if (url.endsWith('/rpc/public_page_freshness')) return response({ code: 'PGRST202' }, 404);
     if (url.includes('/resources_public?')) return response([row]);
     if (url.includes('/.well-known/')) {
       if (!options.live) return response({}, 404);
@@ -133,6 +135,11 @@ describe('admin publication endpoint', () => {
     const f = fixture({ missingHook: true }); expect((await f.run('refresh')).status).toBe(503);
     const preview = fixture(); expect((await preview.run('refresh', 'Bearer test', 'https://deploy-preview-38--housingnavigatorus.netlify.app')).status).toBe(503);
     expect([...f.calls, ...preview.calls].some(c => c.url.includes('build_hooks'))).toBe(false);
+  });
+  it('before migration 0033 an automatic request never starts a build', async () => {
+    const f = fixture(); const result = await f.run('auto');
+    expect(result.status).toBe(200); expect((await result.json()).pages).toBeNull();
+    expect(f.calls.some(c => c.url.includes('claim_') || c.url.includes('build_hooks'))).toBe(false);
   });
   it('rejects caller-supplied URLs and invalid actions', async () => {
     const f = fixture();

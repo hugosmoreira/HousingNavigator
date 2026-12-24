@@ -1,7 +1,13 @@
 import { requireSupabase } from '../lib/supabaseClient';
 import type { PublicationStatus } from '../lib/resourcePublication';
 
-export async function checkResourcePublication(action: 'status' | 'refresh' = 'status'): Promise<PublicationStatus> {
+/**
+ * Asks the server-side publication function. 'status' only reads. 'refresh' is
+ * the admin's own request for a build. 'auto' is the open admin site asking
+ * after a quiet period; the database decides whether a build starts.
+ * Screens should go through publicPagesStore.ts so they share one result.
+ */
+export async function checkResourcePublication(action: 'status' | 'refresh' | 'auto' = 'status'): Promise<PublicationStatus> {
   const client = await requireSupabase();
   const { data, error } = await client.auth.getSession();
   if (error || !data.session) throw new Error('Sign in again to check publication.');
@@ -16,14 +22,4 @@ export async function checkResourcePublication(action: 'status' | 'refresh' = 's
     throw new Error(result?.error ?? 'Website refresh could not be confirmed. Retry from Resources.');
   }
   return result;
-}
-
-// Deployment failure must not tell the admin to re-save or duplicate a record.
-export async function refreshAfterResourceSave(): Promise<string> {
-  try {
-    const status = await checkResourcePublication('refresh');
-    return 'Resource saved. ' + status.message;
-  } catch (error) {
-    return 'Resource saved. Needs attention: ' + (error instanceof Error ? error.message : 'Retry the website refresh from Resources.');
-  }
 }

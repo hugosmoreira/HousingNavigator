@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { getSupabaseClient } from '../lib/supabaseClient';
 import { useAdminAuth } from './AdminAuthContext';
+import PublicPagesStatusBar from './components/PublicPagesStatusBar';
 
 interface NavItem {
   to: string;
@@ -162,6 +163,11 @@ export default function AdminLayout() {
             Supabase is not configured. Add the Supabase URL and anonymous key to use the
             admin tools.
           </div>
+        )}
+
+        {/* One status for all public pages, on every signed-in admin screen. */}
+        {sidebar && !['/admin/login', '/admin/verify'].includes(location.pathname) && (
+          <PublicPagesStatusBar />
         )}
 
         <main className="min-h-[calc(100vh-4rem)]">

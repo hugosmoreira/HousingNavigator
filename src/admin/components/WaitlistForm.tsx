@@ -8,6 +8,7 @@ import { COUNTIES_BY_STATE, SUPPORTED_STATES, isSupportedState } from '../../dat
 import type { AffordablePropertyRow, WaitlistRow } from '../../services/data/dbTypes';
 import type { SupportedState, WaitlistStatus, WaitlistType } from '../../types';
 import { Field, Select, TextArea, TextInput, Toggle } from './FormField';
+import { publicPagesChanged } from '../publicPagesStore';
 
 /** Today's date in the admin's own time zone, as YYYY-MM-DD for a date input. */
 function todayLocalIsoDate(): string {
@@ -162,6 +163,7 @@ export default function WaitlistForm({ mode, waitlistId }: WaitlistFormProps) {
           .select('id')
           .single();
         if (err) throw err;
+        publicPagesChanged();
         navigate(`/admin/waitlists/${(data as { id: string }).id}/edit`, { replace: true });
         return;
       }
@@ -177,6 +179,7 @@ export default function WaitlistForm({ mode, waitlistId }: WaitlistFormProps) {
         .eq('id', waitlistId);
       if (err) throw err;
 
+      publicPagesChanged();
       navigate('/admin/waitlists');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Save failed');
@@ -193,6 +196,7 @@ export default function WaitlistForm({ mode, waitlistId }: WaitlistFormProps) {
       const client = await requireSupabase();
       const { error: err } = await client.from('waitlists').delete().eq('id', waitlistId);
       if (err) throw err;
+      publicPagesChanged();
       navigate('/admin/waitlists');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Delete failed');
