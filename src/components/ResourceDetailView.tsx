@@ -9,6 +9,9 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import PhoneLink from './PhoneLink';
+import ReportListingLink from './ReportListingLink';
+import { resourcePath } from '../lib/entityRoutes';
+import { formatProviderLocation } from '../lib/providerLocation';
 import { resourceServiceLabels } from '../data/resourceServiceTags';
 import {
   DIRECTORY_CATEGORY_LABELS,
@@ -79,10 +82,7 @@ export default function ResourceDetailView({ program, error, onBack, returnTo }:
   const verificationSourceType = sourceTypeLabel(program.source_type);
   const serviceAreas = serviceAreasForProgram(program);
   const areaSummary = serviceAreaSummary(serviceAreas);
-  const location = [program.address, program.city, program.state]
-    .filter(Boolean)
-    .filter((value, index, values) => values.indexOf(value) === index)
-    .join(' · ');
+  const location = formatProviderLocation(program);
 
   return (
     <div className="bg-surface min-h-[calc(100vh-80px)] [overflow-wrap:anywhere]">
@@ -221,6 +221,7 @@ export default function ResourceDetailView({ program, error, onBack, returnTo }:
                 Review the listed source <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
               </a>
             )}
+            <ReportListingLink name={program.program_name} path={resourcePath(program)} className="mt-2" />
           </section>
 
           {program.website && (

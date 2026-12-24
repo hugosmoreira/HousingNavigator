@@ -95,7 +95,7 @@ describe('homepage published-record previews', () => {
     }
   });
 
-  it('selects the newest resource of any category and the three newest checked waitlists', () => {
+  it('selects the newest resource of any category, and open waitlists before the newest checked ones', () => {
     data.programs = [
       { ...resource, id: 'older-rent', program_name: 'Older rent listing', category: 'rental_assistance', directory_category: 'rent_assistance', last_verified: '2026-09-01' },
       resource,
@@ -113,13 +113,36 @@ describe('homepage published-record previews', () => {
     expect(html).toContain('href="/resources/new-community-shelter--shelter-public-id/"');
     expect(html).not.toContain('Older rent listing');
     expect(html).not.toContain('Tenant rights clinic');
-    expect(html).not.toContain('Old Housing');
+    expect(html).not.toContain('Third Housing');
     expect(waitlistLinks(html).map(link => link.href)).toEqual([
-      '/waitlist/newest-housing--newest/',
+      '/waitlist/old-housing--old/',
+      '/waitlist/old-housing--old/',
       '/waitlist/newest-housing--newest/',
       '/waitlist/second-housing--second/',
-      '/waitlist/third-housing--third/',
     ]);
+  });
+
+  it('previews one waitlist per provider instead of three buildings from the same one', () => {
+    const building = (id: string, last_checked: string): WaitlistEntry => ({
+      ...waitlist, id, route_id: id, agency: `Central Housing — ${id}`, housing_authority: 'Central Housing',
+      county: 'Multnomah', status: 'open', last_checked,
+    });
+    data.waitlists = [
+      building('alder', '2026-09-18'),
+      building('biltmore', '2026-09-18'),
+      building('estate', '2026-09-17'),
+      { ...waitlist, id: 'lane', route_id: 'lane', agency: 'Lane Housing', county: 'Lane', status: 'open', last_checked: '2026-09-10' },
+      { ...waitlist, id: 'marion', route_id: 'marion', agency: 'Marion Housing', county: 'Marion', status: 'open', last_checked: '2026-09-09' },
+    ];
+    const html = render();
+    expect(waitlistLinks(html).map(link => link.href)).toEqual([
+      '/waitlist/central-housing-alder--alder/',
+      '/waitlist/central-housing-alder--alder/',
+      '/waitlist/lane-housing--lane/',
+      '/waitlist/marion-housing--marion/',
+    ]);
+    expect(html).not.toContain('biltmore');
+    expect(html).not.toContain('estate');
   });
 
   it('reflects replacement record data instead of preserving example content', () => {
@@ -238,12 +261,35 @@ describe('homepage unavailable and retained data', () => {
 
 describe('supporting accuracy explanations', () => {
   it.each([['Help', Help], ['Terms', Terms]] as const)('%s describes recorded checks without a freshness or manual-review guarantee', (_name, Page) => {
-    const text = plainText(renderToStaticMarkup(<Page />));
+    const text = plainText(renderToStaticMarkup(<MemoryRouter><Page /></MemoryRouter>));
     expect(text).toContain('recorded check');
     expect(text).toContain('manual or automated');
     expect(text).toContain('accuracy or availability');
     expect(text).toContain('Oregon and Washington');
     expect(text).toMatch(/Coverage varies|Coverage varies by|coverage varies/i);
     expect(text).not.toMatch(/verified weekly|human.verified|checked every (?:week|day)|instant alerts/i);
+  });
+});
+
+describe('homepage wording', () => {
+  it('says what the site does in plain words, without a dig at 211', () => {
+    const text = plainText(render());
+    expect(text).toContain(
+      'Search rent help, shelter, and legal aid across Oregon and Washington. See which housing waiting lists are open, and get an email when one opens.',
+    );
+    expect(text).not.toMatch(/211|runaround/i);
+  });
+
+  it('describes listings as checked against a source, never as verified', () => {
+    const text = plainText(render());
+    expect(text).toContain('Checked, with the source');
+    expect(text).toContain('Each listing shows where the information came from and the date we last checked it. Always confirm with the provider.');
+    expect(text).toContain('Sources and dates on every listing');
+    for (const claim of ['verified directory', 'Verified, not vibes', 'Verified resources']) {
+      expect(text).not.toContain(claim);
+    }
+    // The only "verified" left is the per-listing date label on the resource card.
+    expect(text.match(/verified/gi)).toEqual(['verified']);
+    expect(text).toContain('Last verified Sep 12, 2026');
   });
 });

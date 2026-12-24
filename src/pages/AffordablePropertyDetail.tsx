@@ -21,6 +21,7 @@ import {
 import type { ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import PhoneLink from '../components/PhoneLink';
+import ReportListingLink from '../components/ReportListingLink';
 import {
   AFFORDABLE_PROPERTY_TYPE_LABELS,
   BEDROOM_LABELS,
@@ -29,6 +30,7 @@ import {
 import { useAffordableProperties } from '../hooks/useAffordableProperties';
 import { useWaitlists } from '../hooks/useWaitlists';
 import {
+  affordablePropertyPath,
   affordablePropertySlug,
   findAffordablePropertyBySlug,
   waitlistPath,
@@ -169,7 +171,7 @@ export default function AffordablePropertyDetail() {
             Housing Navigator does not manage this property or guarantee a vacancy. Confirm rent, income limits, screening requirements, accessibility, and application status directly with the property.
           </div>
 
-          {error && <p className="text-sm text-on-surface-variant">Live updates are temporarily unavailable; this page is showing the latest verified snapshot.</p>}
+          {error && <p className="text-sm text-on-surface-variant">Live updates are temporarily unavailable; this page is showing the last saved listing.</p>}
         </main>
 
         <aside className="h-fit rounded-2xl border border-surface-container-highest bg-surface-container-lowest p-6 shadow-sm">
@@ -235,6 +237,7 @@ export default function AffordablePropertyDetail() {
               </div>
             </div>
             {(property.source_url || property.website) && <a href={property.source_url || property.website} target="_blank" rel="noreferrer noopener" className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:text-primary-dim">Review official source <ArrowUpRight className="h-4 w-4" /></a>}
+            <ReportListingLink name={property.name} path={affordablePropertyPath(property)} className="mt-2" />
           </section>
         </aside>
       </div>

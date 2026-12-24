@@ -145,7 +145,7 @@ export default function AffordableHousing() {
 
         {error && (
           <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-            Live updates are temporarily unavailable. Showing the most recent verified snapshot.
+            Live updates are temporarily unavailable. Showing the last saved listings.
           </div>
         )}
 

@@ -30,7 +30,7 @@ The goal is to make it easier for people to find relevant resources without wadi
 | **Account dashboard** | After sign-up/login (`/signup`, `/login`), use `/dashboard` for **saved resources**, **waitlist alerts** (openings and status changes), and **email notification** preferences. |
 | **Admin CMS** | Staff with access use `/admin` (separate Supabase-backed login) to manage **resources**, **affordable properties**, and **waitlists**. |
 
-Static content pages include mission, help, privacy, terms, accessibility, and a staff-oriented area (`/staff`).
+Static content pages include mission, help, privacy, terms, accessibility, contact, and a staff-oriented area (`/staff`).
 
 ## How data is loaded
 

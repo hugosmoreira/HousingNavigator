@@ -12,9 +12,10 @@ function program(overrides: Partial<Program> = {}): Program {
   };
 }
 
+/** Each record is its own provider unless a test says otherwise. */
 function waitlist(overrides: Partial<WaitlistEntry> = {}): WaitlistEntry {
   return {
-    id: 'waitlist', agency: 'Community housing', county: 'Multnomah', status: 'closed',
+    id: 'waitlist', agency: `${overrides.id ?? 'Community'} housing`, county: 'Multnomah', status: 'closed',
     last_checked: '2026-09-04', website: 'https://example.org/housing', ...overrides,
   };
 }
@@ -74,14 +75,59 @@ describe('homepage resource selection', () => {
 });
 
 describe('homepage waitlist selection', () => {
-  it('returns only the three newest checked records, not a favored agency or open status', () => {
-    const olderOpen = waitlist({ id: 'older-open', status: 'open', last_checked: '2026-09-01', last_opened_at: '2026-09-19' });
+  it('shows open lists first, then limited, then the rest, newest checked first in each group', () => {
+    const olderOpen = waitlist({ id: 'older-open', status: 'open', last_checked: '2026-09-01' });
+    const newerOpen = waitlist({ id: 'newer-open', status: 'open', last_checked: '2026-09-02' });
+    const limited = waitlist({ id: 'limited', status: 'limited', last_checked: '2026-09-15' });
     const newestClosed = waitlist({ id: 'newest-closed', status: 'closed', last_checked: '2026-09-18' });
-    const secondUnknown = waitlist({ id: 'second-unknown', status: 'unknown', last_checked: '2026-09-16' });
-    const thirdLimited = waitlist({ id: 'third-limited', status: 'limited', last_checked: '2026-09-15' });
-    expect(homeWaitlistPreviews([olderOpen, thirdLimited, newestClosed, secondUnknown])).toEqual([
-      newestClosed, secondUnknown, thirdLimited,
+    const unknown = waitlist({ id: 'unknown', status: 'unknown', last_checked: '2026-09-16' });
+    expect(homeWaitlistPreviews([newestClosed, limited, olderOpen, unknown, newerOpen])).toEqual([
+      newerOpen, olderOpen, limited,
     ]);
+    expect(homeWaitlistPreviews([newestClosed, unknown, olderOpen])).toEqual([olderOpen, newestClosed, unknown]);
+    expect(homeWaitlistPreviews([newestClosed, unknown])).toEqual([newestClosed, unknown]);
+  });
+
+  it('shows at most one list per provider, keeping that provider\'s most recently checked list', () => {
+    const building = (id: string, last_checked: string) => waitlist({
+      id, status: 'open', last_checked, agency: `Central Housing — ${id}`, housing_authority: 'Central Housing',
+    });
+    const first = building('biltmore', '2026-09-05');
+    const second = building('estate', '2026-09-05');
+    const third = building('henry', '2026-09-04');
+    const other = waitlist({ id: 'other', status: 'open', last_checked: '2026-09-01', housing_authority: 'Other Housing' });
+    expect(homeWaitlistPreviews([third, second, first, other])).toEqual([first, other]);
+    expect(homeWaitlistPreviews([third, second, first])).toEqual([first]);
+  });
+
+  it('matches a provider by name without regard to case or spacing, and falls back to the agency', () => {
+    const upper = waitlist({ id: 'a', status: 'open', housing_authority: ' CENTRAL Housing ' });
+    const lower = waitlist({ id: 'b', status: 'open', housing_authority: 'central housing' });
+    expect(homeWaitlistPreviews([lower, upper])).toEqual([upper]);
+    const sameAgency = [
+      waitlist({ id: 'c', status: 'open', agency: 'Cedar Housing' }),
+      waitlist({ id: 'd', status: 'open', agency: 'Cedar Housing', housing_authority: '  ' }),
+    ];
+    expect(homeWaitlistPreviews(sameAgency)).toEqual([sameAgency[0]]);
+  });
+
+  it('prefers a provider in a county not shown yet over a second provider in the same county', () => {
+    const multnomahA = waitlist({ id: 'a', status: 'open', county: 'Multnomah', last_checked: '2026-09-05' });
+    const multnomahB = waitlist({ id: 'b', status: 'open', county: 'Multnomah', last_checked: '2026-09-05' });
+    const multnomahC = waitlist({ id: 'c', status: 'open', county: 'multnomah ', last_checked: '2026-09-05' });
+    const lane = waitlist({ id: 'lane', status: 'open', county: 'Lane', last_checked: '2026-09-03' });
+    const marion = waitlist({ id: 'marion', status: 'open', county: 'Marion', last_checked: '2026-09-02' });
+    expect(homeWaitlistPreviews([multnomahC, marion, multnomahB, lane, multnomahA])).toEqual([multnomahA, lane, marion]);
+    // With only two counties, the third place goes to the next provider.
+    expect(homeWaitlistPreviews([multnomahC, multnomahB, lane, multnomahA])).toEqual([multnomahA, multnomahB, lane]);
+  });
+
+  it('keeps an open list ahead of a closed list from a new county', () => {
+    const openA = waitlist({ id: 'a', status: 'open', county: 'Multnomah', last_checked: '2026-09-01' });
+    const openB = waitlist({ id: 'b', status: 'open', county: 'Multnomah', last_checked: '2026-09-01' });
+    const openC = waitlist({ id: 'c', status: 'open', county: 'Multnomah', last_checked: '2026-09-01' });
+    const closedElsewhere = waitlist({ id: 'closed', status: 'closed', county: 'Lane', last_checked: '2026-09-19' });
+    expect(homeWaitlistPreviews([closedElsewhere, openC, openB, openA])).toEqual([openA, openB, openC]);
   });
 
   it('orders timestamps by actual time and resolves equal timestamps by ID', () => {
@@ -90,6 +136,20 @@ describe('homepage waitlist selection', () => {
     const c = waitlist({ id: 'c', last_checked: '2026-09-04T12:01:00Z' });
     expect(homeWaitlistPreviews([b, a, c]).map(record => record.id)).toEqual(['c', 'a', 'b']);
     expect(homeWaitlistPreviews([c, b, a]).map(record => record.id)).toEqual(['c', 'a', 'b']);
+  });
+
+  it('gives the same result for any input order', () => {
+    const records = [
+      waitlist({ id: 'a', status: 'open', county: 'Lane', housing_authority: 'One' }),
+      waitlist({ id: 'b', status: 'open', county: 'Lane', housing_authority: 'One' }),
+      waitlist({ id: 'c', status: 'limited', county: 'Marion', housing_authority: 'Two' }),
+      waitlist({ id: 'd', status: 'open', county: 'Lane', housing_authority: 'Three' }),
+      waitlist({ id: 'e', status: 'closed', county: 'Polk', housing_authority: 'Four' }),
+    ];
+    const expected = ['a', 'd', 'c'];
+    expect(homeWaitlistPreviews(records).map(record => record.id)).toEqual(expected);
+    expect(homeWaitlistPreviews([...records].reverse()).map(record => record.id)).toEqual(expected);
+    expect(homeWaitlistPreviews([records[2], records[4], records[1], records[3], records[0]]).map(record => record.id)).toEqual(expected);
   });
 
   it('keeps unavailable dates last with a stable tie-break and excludes unnamed agencies', () => {

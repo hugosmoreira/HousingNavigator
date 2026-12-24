@@ -41,6 +41,10 @@ import { useAuthPrompt } from './AuthPromptContext';
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** Shown to visitors when a listing cannot be saved. No setup or developer terms. */
+export const SAVE_UNAVAILABLE_MESSAGE =
+  'Saving is not available right now. Please try again later.';
+
 interface UserDataValue {
   loading: boolean;
 
@@ -133,9 +137,14 @@ export function UserDataProvider({ children }: { children: ReactNode }) {
         return;
       }
       if (!UUID_RE.test(id)) {
-        throw new Error(
-          'This resource cannot be saved yet. The site is reading from the bundled catalog; switch to Supabase mode (VITE_USE_SUPABASE=true) and seed the database from the admin to enable saving.',
-        );
+        if (import.meta.env.DEV) {
+          // Developer detail stays in the dev console; visitors see plain words.
+          // eslint-disable-next-line no-console
+          console.warn(
+            '[user-data] resource id is not a database id, so it cannot be saved. The site is reading the bundled catalog; set VITE_USE_SUPABASE=true and seed the database from the admin to enable saving.',
+          );
+        }
+        throw new Error(SAVE_UNAVAILABLE_MESSAGE);
       }
       const wasSaved = savedIds.has(id);
       // Optimistic update — flip immediately, roll back on error.

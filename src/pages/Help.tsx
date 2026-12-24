@@ -8,6 +8,8 @@ import {
   ChevronDown,
   BookOpen,
 } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { CONTACT_PATH } from '../lib/contact';
 
 interface Topic {
   icon: React.ReactNode;
@@ -17,8 +19,14 @@ interface Topic {
 
 interface Faq {
   question: string;
-  answer: string;
+  answer: React.ReactNode;
 }
+
+const CONTACT_PAGE_LINK = (
+  <Link to={CONTACT_PATH} className="font-semibold text-primary underline underline-offset-2 hover:text-primary-dim">
+    Contact page
+  </Link>
+);
 
 interface GlossaryTerm {
   term: string;
@@ -71,13 +79,26 @@ const FAQS: Faq[] = [
   },
   {
     question: 'I found wrong or outdated information. How do I report it?',
-    answer:
-      'Note the listing name and what looks off. We review listings on a rolling basis, and a built-in "report an issue" button is on our roadmap. In the meantime, the fastest way to confirm current details is the official "Visit site" link on the listing itself.',
+    answer: (
+      <>
+        Open the listing and choose "Something wrong or out of date? Tell us."
+        It starts an email to us with the listing name filled in. You can also
+        write to us from the {CONTACT_PAGE_LINK}. We try to fix reported errors
+        within a few days. To confirm details today, use the provider link on
+        the listing.
+      </>
+    ),
   },
   {
     question: 'Why is a program I know about not listed?',
-    answer:
-      'The directory does not include every program. Coverage varies by location and resource type, so check other local directories and official provider websites as well.',
+    answer: (
+      <>
+        The directory does not include every program. Coverage varies by
+        location and resource type, so check other local directories and
+        official provider websites as well. If we are missing one, tell us on
+        the {CONTACT_PAGE_LINK}.
+      </>
+    ),
   },
   {
     question: 'Is Housing Navigator only for Portland and Vancouver?',
