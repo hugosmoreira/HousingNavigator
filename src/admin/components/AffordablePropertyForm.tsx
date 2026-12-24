@@ -11,6 +11,7 @@ import {
   PROPERTY_AUDIENCES,
 } from '../../data/affordableHousing';
 import { COUNTIES_BY_STATE, SUPPORTED_STATES } from '../../data/serviceAreas';
+import { readAllPages } from '../../lib/readAllPages';
 import { requireSupabase } from '../../lib/supabaseClient';
 import type { AffordablePropertyRow, WaitlistRow } from '../../services/data/dbTypes';
 import type { BedroomType, PropertyAudience, SupportedState } from '../../types';
@@ -80,14 +81,15 @@ export default function AffordablePropertyForm({
         const propertyRequest = mode === 'edit' && propertyId
           ? client.from('affordable_properties_admin').select('*').eq('id', propertyId).maybeSingle()
           : Promise.resolve({ data: null, error: null });
-        const [propertyResult, waitlistResult] = await Promise.all([
+        const [propertyResult, waitlistRows] = await Promise.all([
           propertyRequest,
-          client.from('waitlists_admin').select('*').order('housing_authority'),
+          // Every waitlist for the picker, in pages so a long list is never cut.
+          readAllPages<WaitlistRow>((from, to) => client.from('waitlists_admin').select('*')
+            .order('housing_authority').order('id').range(from, to)),
         ]);
         if (propertyResult.error) throw propertyResult.error;
-        if (waitlistResult.error) throw waitlistResult.error;
         if (!active) return;
-        setWaitlists((waitlistResult.data ?? []) as WaitlistRow[]);
+        setWaitlists(waitlistRows);
         if (mode === 'edit') {
           if (!propertyResult.data) throw new Error('Affordable property not found');
           const row = propertyResult.data as AffordablePropertyRow;

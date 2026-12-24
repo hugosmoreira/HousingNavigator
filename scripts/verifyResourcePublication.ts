@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { resourceDigests, publicationDigest, type PublicationManifest } from '../src/lib/resourcePublication';
 import { programFromResourceRow } from '../src/services/data/mappers';
 import type { ResourceRow } from '../src/services/data/dbTypes';
+import { readAllRows } from './readAllRows.mjs';
 const base = process.argv[2] || 'https://housingnavigator.us';
 if (!/^https:\/\/(housingnavigator\.us|deploy-preview-\d+--housingnavigatorus\.netlify\.app)$/.test(base)) {
   throw new Error('Use this project production or deploy-preview origin.');
@@ -15,15 +16,9 @@ assert.equal(manifest.version, 1);
 const supabase = process.env.VITE_SUPABASE_URL!;
 const key = process.env.VITE_SUPABASE_ANON_KEY!;
 assert.ok(supabase && key, 'Load the explicit local public Supabase environment.');
-const rows: ResourceRow[] = [];
-for (let offset = 0; ; offset += 500) {
-  const publicResponse = await fetch(supabase + '/rest/v1/resources_public?select=*&published=eq.true&order=id&limit=500&offset=' + offset, {
-    headers: { apikey: key, Authorization: 'Bearer ' + key },
-  });
-  assert.equal(publicResponse.status, 200);
-  const page = await publicResponse.json() as ResourceRow[];
-  rows.push(...page); if (page.length < 500) break;
-}
+const rows = await readAllRows<ResourceRow>({
+  baseUrl: supabase, key, table: 'resources_public', query: 'select=*&published=eq.true',
+});
 const expected = await resourceDigests(rows.map(programFromResourceRow));
 assert.equal(manifest.digest, await publicationDigest(expected), 'Deployed resources differ from current public data.');
 assert.deepEqual(Object.keys(manifest.resources).sort(), Object.keys(expected).sort());

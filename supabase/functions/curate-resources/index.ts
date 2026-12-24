@@ -25,6 +25,7 @@ import Anthropic from 'npm:@anthropic-ai/sdk';
 // @ts-expect-error — Deno std http
 import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
 import { fetchPublicHttpText } from '../_shared/checkerSecurity.ts';
+import { readAllPages } from '../_shared/readAllPages.ts';
 import {
   buildResourceCurationPlan,
   resourceHtmlToText,
@@ -230,6 +231,11 @@ async function extractResourceDetails(
   return JSON.parse(textBlock.text) as ResourceExtraction;
 }
 
+/** The message of a failed read. The data client rejects with plain objects, not Errors. */
+function readErrorMessage(error: unknown): string {
+  return (error as { message?: string } | null)?.message ?? String(error);
+}
+
 async function insertCheck(
   admin: ReturnType<typeof createClient>,
   values: Record<string, unknown>,
@@ -348,13 +354,21 @@ async function processOne(
 }
 
 async function refreshRunSummary(admin: ReturnType<typeof createClient>, run: RunRow) {
-  const { data: checks, error } = await admin
-    .from('resource_curation_checks')
-    .select('action,notes')
-    .eq('run_id', run.id);
-  if (error) throw new Error(`could not summarize curation run: ${error.message}`);
+  // In pages: a cut list would undercount the run, and it would never finish.
+  let checkRows: Array<{ action: CurationAction; notes: string | null }>;
+  try {
+    checkRows = await readAllPages((from, to) =>
+      admin
+        .from('resource_curation_checks')
+        .select('action,notes')
+        .eq('run_id', run.id)
+        .order('id')
+        .range(from, to),
+    );
+  } catch (error) {
+    throw new Error(`could not summarize curation run: ${readErrorMessage(error)}`);
+  }
 
-  const checkRows = (checks ?? []) as Array<{ action: CurationAction; notes: string | null }>;
   const actions = checkRows.map((row) => row.action);
   const processed = actions.length;
   const completed = processed >= run.target_count;
@@ -454,13 +468,24 @@ serve(async (req: Request) => {
       return json({ run, remaining: 0, outcomes: [] });
     }
   } else {
-    const { data: resources, error } = await admin
-      .from('resources')
-      .select(columns)
-      .eq('published', true)
-      .order('name');
-    if (error) return json({ error: `resource lookup failed: ${error.message}` }, 500);
-    const targetIds = ((resources ?? []) as CheckableResource[])
+    // Read every published resource in pages. One request returns at most
+    // 1,000 rows and gives no error when it cuts the list, which would leave
+    // the rest out of the run. `id` breaks name ties so pages stay stable.
+    let resources: CheckableResource[];
+    try {
+      resources = await readAllPages<CheckableResource>((from, to) =>
+        admin
+          .from('resources')
+          .select(columns)
+          .eq('published', true)
+          .order('name')
+          .order('id')
+          .range(from, to),
+      );
+    } catch (error) {
+      return json({ error: `resource lookup failed: ${readErrorMessage(error)}` }, 500);
+    }
+    const targetIds = resources
       .filter(resourceNeedsCuration)
       .map((resource) => resource.id);
     const { data, error: insertError } = await admin
@@ -479,12 +504,22 @@ serve(async (req: Request) => {
     if (targetIds.length === 0) return json({ run, remaining: 0, outcomes: [] });
   }
 
-  const { data: existingChecks, error: checksError } = await admin
-    .from('resource_curation_checks')
-    .select('resource_id')
-    .eq('run_id', run.id);
-  if (checksError) return json({ error: 'could not read curation progress' }, 500);
-  const checkedIds = new Set((existingChecks ?? []).map((row: { resource_id: string }) => row.resource_id));
+  // In pages: a cut list would send resources that were already checked back
+  // into the next batch.
+  let existingChecks: Array<{ resource_id: string }>;
+  try {
+    existingChecks = await readAllPages<{ resource_id: string }>((from, to) =>
+      admin
+        .from('resource_curation_checks')
+        .select('resource_id')
+        .eq('run_id', run.id)
+        .order('id')
+        .range(from, to),
+    );
+  } catch {
+    return json({ error: 'could not read curation progress' }, 500);
+  }
+  const checkedIds = new Set(existingChecks.map((row) => row.resource_id));
   const pendingIds = run.target_resource_ids.filter((id) => !checkedIds.has(id)).slice(0, batchSize);
 
   const outcomes: CurationOutcome[] = [];

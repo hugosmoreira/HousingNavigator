@@ -39,6 +39,7 @@ import {
   exactResourceIdentity,
   lossyResourceKey,
 } from './importIdentity.ts';
+import { readAllPages } from '../src/lib/readAllPages.ts';
 import type {
   ApplicationMethod,
   County,
@@ -510,16 +511,18 @@ async function main() {
   });
 
   // Pull every existing row so we can build the normalized-key index in
-  // memory. Resources is a small table (hundreds of rows at most); this
-  // is simpler than per-row lookups and gives us accurate plan counts.
-  const { data: existingRows, error: existErr } = await client
-    .from('resources')
-    .select(
-      'id, name, category, county, city, state, description, who_qualifies, application_method, referral_required, phone, website, address, source_url, source_type, last_verified, public_notes, internal_notes, priority_score, published',
-    );
-  if (existErr) throw existErr;
-
-  const existing: ExistingResource[] = (existingRows ?? []) as ExistingResource[];
+  // memory. This is simpler than per-row lookups and gives accurate plan
+  // counts. It reads in pages: one request returns at most 1,000 rows, and a
+  // cut list would make the plan insert resources that already exist.
+  const existing = await readAllPages<ExistingResource>((from, to) =>
+    client
+      .from('resources')
+      .select(
+        'id, name, category, county, city, state, description, who_qualifies, application_method, referral_required, phone, website, address, source_url, source_type, last_verified, public_notes, internal_notes, priority_score, published',
+      )
+      .order('id')
+      .range(from, to),
+  );
   const existingByKey = new Map<
     string,
     { row: ExistingResource; identity: string; label: string }
