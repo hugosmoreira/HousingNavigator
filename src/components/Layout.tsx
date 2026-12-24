@@ -235,6 +235,7 @@ export default function Layout() {
             <Link className="text-on-surface-variant hover:text-primary transition-colors font-body text-sm tracking-wide font-medium" to="/terms/">Terms of Service</Link>
             <Link className="text-on-surface-variant hover:text-primary transition-colors font-body text-sm tracking-wide font-medium" to="/help/">Help Center</Link>
             <Link className="text-on-surface-variant hover:text-primary transition-colors font-body text-sm tracking-wide font-medium" to="/accessibility/">Accessibility</Link>
+            <Link className="text-on-surface-variant hover:text-primary transition-colors font-body text-sm tracking-wide font-medium" to="/contact/">Contact</Link>
           </div>
         </div>
       </footer>

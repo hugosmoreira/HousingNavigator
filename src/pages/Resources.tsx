@@ -3,10 +3,12 @@ import { Search, SlidersHorizontal, X } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { usePrograms } from '../hooks/usePrograms';
 import { useClientReady } from '../hooks/useClientReady';
+import { useShowMore } from '../hooks/useShowMore';
 import DirectoryCard from '../components/DirectoryCard';
 import ResourceLocationNotice from '../components/ResourceLocationNotice';
+import ShowMore from '../components/ShowMore';
 import { findLocalLandingPage } from '../data/localLandingPages';
-import { COUNTIES_BY_STATE, STATE_NAMES, SUPPORTED_STATES, serviceAreaLabel } from '../data/serviceAreas';
+import { availableCounties, STATE_NAMES, SUPPORTED_STATES, serviceAreaSummary } from '../data/serviceAreas';
 import { matchesResourceFilters } from '../utils/resourceFilters';
 import { searchPrograms } from '../utils/resourceSearch';
 import { resourceSearchContext } from '../utils/resourceSearchLocation';
@@ -30,7 +32,14 @@ export default function Resources() {
   const [optionsOpen, setOptionsOpen] = useState(false);
   const context = useMemo(() => resourceSearchContext(query, area), [query, area?.state, area?.county, area === undefined]);
   const needsChoice = invalidLink || context.needsChoice;
-  const hasFilters = !!(query || need !== 'all' || context.location || household || invalidLink);
+  const hasFilters = !!(query || need !== 'all' || context.locations.length || household || invalidLink);
+  // Only counties with a listing of their own, plus the selected one, so a
+  // link to a county without listings still shows what it is filtering by.
+  const areaOptions = useMemo(() => SUPPORTED_STATES.map(state => {
+    const listed = availableCounties(programs, state);
+    const selected = context.location?.state === state ? context.location.county : null;
+    return { state, counties: selected && !listed.includes(selected) ? [...listed, selected].sort((a, b) => a.localeCompare(b)) : listed };
+  }), [programs, context.location?.state, context.location?.county]);
 
   function update(patch: Partial<DirectoryState>, replace = false) {
     const next = { ...filters, ...patch, invalidLink: false };
@@ -53,6 +62,8 @@ export default function Resources() {
       b.program.priority_score - a.program.priority_score || a.program.program_name.localeCompare(b.program.program_name));
     return ranked;
   }, [programs, query, need, area?.state, area?.county, area === undefined, household, sort, needsChoice]);
+  // A new search or filter replaces this entry's history state, which also starts the list over.
+  const { count, listRef, showMore } = useShowMore<HTMLDivElement>(results.length, directoryUrl(filters));
 
   if (location.pathname.startsWith('/housing-help/') && !page) return <NotFound />;
 
@@ -90,13 +101,14 @@ export default function Resources() {
 
             <label className="min-w-0" id="resource-area-filter">
               <span className="block text-sm font-semibold mb-1.5">Area</span>
-              <select value={needsChoice ? 'choose' : areaValue(context.location)}
+              <select value={needsChoice ? 'choose' : context.locations.length > 1 ? 'search' : areaValue(context.location)}
                 onChange={event => update({ area: parseDirectoryArea(event.target.value) })} className={controlClass}>
                 {needsChoice && <option value="choose" disabled>Choose an area</option>}
+                {context.locations.length > 1 && <option value="search">{serviceAreaSummary(context.locations)}</option>}
                 <option value="all">Oregon &amp; Washington</option>
-                {SUPPORTED_STATES.map(state => <optgroup key={state} label={STATE_NAMES[state]}>
+                {areaOptions.map(({ state, counties }) => <optgroup key={state} label={STATE_NAMES[state]}>
                   <option value={state}>All {STATE_NAMES[state]} counties</option>
-                  {COUNTIES_BY_STATE[state].map(county => <option key={county} value={`${state}:${county}`}>
+                  {counties.map(county => <option key={county} value={`${state}:${county}`}>
                     {county} County, {state}
                   </option>)}
                 </optgroup>)}
@@ -153,16 +165,22 @@ export default function Resources() {
       </p>}
       {needsChoice ? <p className="text-sm text-on-surface-variant py-4">Select an area or clear the filters above to continue.</p>
         : !loading && !results.length ? <div className="rounded-xl border border-surface-container-highest bg-surface-container-lowest p-6">
-          <h3 className="font-semibold text-lg mb-2">No matching resources{context.location ? ` for ${serviceAreaLabel(context.location)}` : ''}</h3>
+          <h3 className="font-semibold text-lg mb-2">No matching resources{context.locations.length ? ` for ${serviceAreaSummary(context.locations)}` : ''}</h3>
           <p className="text-sm text-on-surface-variant mb-4">Try another search or help type. No match in this directory does not mean help is unavailable.</p>
-          {query && <button type="button" onClick={() => update({ query: '', area: context.location ?? area })}
+          {query && <button type="button" onClick={() => update(context.locations.length > 1
+            ? { query: context.mention ?? '' } : { query: '', area: context.location ?? area })}
             className="min-h-11 text-sm text-primary font-semibold mr-5">Clear search words</button>}
+          {context.locations.length > 0 && <button type="button" onClick={() => update({ area: null })}
+            className="min-h-11 text-sm text-primary font-semibold mr-5">Search all areas</button>}
           <button type="button" onClick={reset} className="min-h-11 text-sm text-primary font-semibold">Clear all filters</button>
         </div>
-        : <div className="grid grid-cols-1 md:grid-cols-2 gap-4 lg:gap-5">
-          {results.map(({ program }) => <DirectoryCard key={program.id} program={program}
-            returnTo={{ url: directoryUrl(filters), query }} />)}
-        </div>}
+        : <>
+          <div ref={listRef} className="grid grid-cols-1 md:grid-cols-2 gap-4 lg:gap-5">
+            {results.slice(0, count).map(({ program }) => <DirectoryCard key={program.id} program={program}
+              returnTo={{ url: directoryUrl(filters), query }} />)}
+          </div>
+          <ShowMore shown={count} total={results.length} onShowMore={showMore} />
+        </>}
       {!needsChoice && results.length > 0 && <p className="text-xs text-on-surface-variant mt-5">
         Availability can change. Contact the provider to confirm current access.
       </p>}

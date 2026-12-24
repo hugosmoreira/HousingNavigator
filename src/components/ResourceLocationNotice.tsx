@@ -1,4 +1,4 @@
-import { serviceAreaLabel } from '../data/serviceAreas';
+import { serviceAreaLabel, serviceAreaSummary } from '../data/serviceAreas';
 import type { ServiceArea } from '../types';
 import type { resourceSearchContext } from '../utils/resourceSearchLocation';
 
@@ -9,26 +9,32 @@ interface Props {
 }
 
 export default function ResourceLocationNotice({ context, onSelect, onUseQuery }: Props) {
-  const { mention, location, needsChoice, choices, status, manual } = context;
-  const area = location ? serviceAreaLabel(location) : 'Oregon and Washington';
-  const matchesMention = choices.some(choice => choice.state === location?.state && choice.county === location?.county);
-  const conflict = manual && mention && !matchesMention;
+  const { mention, locations, needsChoice, choices, status, manual } = context;
+  const matchesMention = choices.some(choice => locations.some(area => choice.state === area.state && choice.county === area.county));
+  const conflict = manual && choices.length > 0 && !matchesMention;
+  // The search named a place we could not apply. It covers every area instead
+  // of showing nothing, and says so.
+  const suggested = !manual && status === 'suggestion';
+  const unknown = !manual && status === 'unrecognized';
+  // A city in several counties searches all of them and offers each one.
+  const severalAreas = !manual && locations.length > 1;
+  const offered = needsChoice || suggested || severalAreas ? choices : [];
   // The adjacent Area control already shows the applied location. Only ask
-  // for attention when clarification or a conflicting override needs it.
-  return <div id="resource-location-notice" className={needsChoice || conflict ? 'mt-3 text-sm text-on-surface-variant' : 'sr-only'}>
+  // for attention when there is something to choose, explain or undo.
+  const visible = needsChoice || suggested || unknown || severalAreas || conflict;
+  return <div id="resource-location-notice" className={visible ? 'mt-3 text-sm text-on-surface-variant' : 'sr-only'}>
     <p role="status" aria-live="polite" aria-atomic="true">
-      {needsChoice
-        ? status === 'suggestion' ? `Did you mean one of these areas for “${mention}”?`
-          : status === 'ambiguous' ? `Which area did you mean by “${mention}”?`
-            : `We couldn't match “${mention}”. Choose an area above.`
-        : location ? `Searching services covering ${area}, including statewide services.`
-          : 'Searching across Oregon and Washington.'}
+      {needsChoice ? `Which area did you mean by “${mention}”?`
+        : suggested ? `Showing results from all of Oregon and Washington. Did you mean one of these areas for “${mention}”?`
+          : unknown ? `We didn’t find “${mention}” in our list of Oregon and Washington places, so this search covers all areas. Choose an area above to narrow it.`
+            : locations.length ? `Searching services covering ${serviceAreaSummary(locations)}, including statewide services.${severalAreas ? ' Narrow it to one area:' : ''}`
+              : 'Searching across Oregon and Washington.'}
       {conflict && ` Your selected area is used instead of “${mention}” in the search.`}
     </p>
-    {needsChoice && choices.length > 0 && <div className="mt-2 flex flex-wrap gap-2">
-      {choices.map(choice => <button type="button" key={`${choice.state}:${choice.county}`}
+    {offered.length > 0 && <div className="mt-2 flex flex-wrap gap-2">
+      {offered.map(choice => <button type="button" key={`${choice.state}:${choice.county}`}
         onClick={() => onSelect(choice)}
-        className="rounded-full border border-primary/30 bg-surface-container-lowest px-3 py-2 text-primary font-medium hover:bg-primary/10">
+        className="min-h-11 rounded-full border border-primary/30 bg-surface-container-lowest px-4 py-2 text-primary font-medium hover:bg-primary/10">
         {serviceAreaLabel(choice)}
       </button>)}
     </div>}

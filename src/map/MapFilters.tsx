@@ -125,7 +125,7 @@ export default function MapFilters({
             <span>
               <span className="block font-semibold">City-financed buildings</span>
               <span className="block text-xs leading-relaxed text-on-surface-variant">
-                Portland Housing Bureau records. Not yet verified by Housing Navigator.
+                Portland Housing Bureau records. Not yet checked by Housing Navigator.
               </span>
             </span>
           </label>

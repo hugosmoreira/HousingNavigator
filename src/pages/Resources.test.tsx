@@ -17,8 +17,8 @@ const base: Program = {
   application_method: 'phone', referral_required: false, phone: '503-555-0100', website: 'https://example.org/help',
   status: 'unknown', status_confidence: 'low', priority_score: 3, notes: '', last_verified: '2026-09-04',
 };
-function render(path = '/resources/', query = '') {
-  return renderToStaticMarkup(<MemoryRouter initialEntries={[{ pathname: path.split('?')[0], search: path.includes('?') ? '?' + path.split('?')[1] : '', state: { resourceQuery: query } }]}><Resources /></MemoryRouter>);
+function render(path = '/resources/', query = '', shown?: { key: string; count: number }) {
+  return renderToStaticMarkup(<MemoryRouter initialEntries={[{ pathname: path.split('?')[0], search: path.includes('?') ? '?' + path.split('?')[1] : '', state: { resourceQuery: query, shown } }]}><Resources /></MemoryRouter>);
 }
 function titles(html: string) {
   return [...html.matchAll(/<h3[^>]*><a[^>]*>(.*?)<\/a><\/h3>/g)].map(match => match[1]);
@@ -102,5 +102,109 @@ describe('resource-first directory rendering', () => {
     const html = render('/resources/?household=family');
     expect(html).toContain('Families');
     expect(html).toContain('aria-expanded="false"');
+  });
+});
+
+describe('statewide city search', () => {
+  beforeEach(() => {
+    data.programs = [
+      { ...base, id: 'washington', program_name: 'Washington County rent help', directory_category: 'rent_assistance', service_areas: [{ state: 'OR', county: 'Washington' }] },
+      { ...base, id: 'jackson', program_name: 'Rogue Valley rent help', directory_category: 'rent_assistance', service_areas: [{ state: 'OR', county: 'Jackson' }] },
+      { ...base, id: 'marion', program_name: 'Mid-Valley rent help', directory_category: 'rent_assistance', service_areas: [{ state: 'OR', county: 'Marion' }] },
+      { ...base, id: 'polk', program_name: 'Polk County food pantry', service_areas: [{ state: 'OR', county: 'Polk' }] },
+      { ...base, id: 'statewide', program_name: 'Oregon rent help line', directory_category: 'rent_assistance', service_areas: [{ state: 'OR', county: null }] },
+      { ...base, id: 'king', program_name: 'King County rent help', directory_category: 'rent_assistance', service_areas: [{ state: 'WA', county: 'King' }] },
+    ];
+  });
+  it.each(['rent help Medford', 'Medford rent help', 'rent help in Medford'])('%s shows Jackson County and statewide help, not another county first', query => {
+    const html = render('/resources/', query);
+    expect(titles(html).sort()).toEqual(['Oregon rent help line', 'Rogue Valley rent help']);
+    expect(html).toContain('Searching services covering Jackson County, OR, including statewide services.');
+    expect(html).toContain('<option value="OR:Jackson" selected="">Jackson County, OR</option>');
+    expect(html).toContain('2 resources');
+  });
+  it('searches both counties for "rent help in Salem" instead of stopping at "Choose an area"', () => {
+    const html = render('/resources/', 'rent help in Salem');
+    expect(titles(html).sort()).toEqual(['Mid-Valley rent help', 'Oregon rent help line']);
+    expect(html).not.toContain('Choose an area');
+    expect(html).not.toContain('Choose filters to see resources');
+    expect(html).toContain('<option value="search" selected="">Marion and Polk counties, OR</option>');
+    expect(html).toContain('Marion County, OR</button>');
+    expect(html).toContain('Polk County, OR</button>');
+    expect(titles(render('/resources/', 'Salem')).sort()).toEqual(['Mid-Valley rent help', 'Oregon rent help line', 'Polk County food pantry']);
+  });
+  it('searches every area when the place is not one we know', () => {
+    const html = render('/resources/', 'rent help in Mapleton');
+    expect(titles(html)).toHaveLength(5);
+    expect(html).toContain('this search covers all areas');
+    expect(html).toContain('<option value="all" selected="">Oregon &amp; Washington</option>');
+    expect(html).not.toContain('Choose filters to see resources');
+  });
+  it('lets an empty city search widen to every area', () => {
+    const html = render('/resources/', 'food pantry Medford');
+    expect(html).toContain('No matching resources for Jackson County, OR');
+    expect(html).toContain('Search all areas');
+    expect(titles(render('/resources/?area=all', 'food pantry Medford'))).toEqual(['Polk County food pantry']);
+  });
+});
+
+describe('area choices', () => {
+  it('lists only counties that have a listing of their own, and keeps the three broad choices', () => {
+    const html = render();
+    const options = [...html.matchAll(/<option value="((?:OR|WA):[^"]+)"/g)].map(match => match[1]);
+    expect(options).toEqual(['OR:Multnomah', 'WA:King']);
+    for (const text of ['Oregon &amp; Washington', 'All Oregon counties', 'All Washington counties']) expect(html).toContain(text);
+  });
+  it('still shows a linked or searched county that has no listing of its own', () => {
+    const linked = render('/resources/?area=OR:Jackson');
+    expect(linked).toContain('<option value="OR:Jackson" selected="">Jackson County, OR</option>');
+    expect(linked).toContain('<option value="OR:Multnomah">');
+    expect(titles(linked)).toEqual(['Oregon rent program', 'Student internet program']);
+    expect(linked).not.toContain('unrecognized filter');
+    const searched = render('/resources/', 'Yakima County');
+    expect(searched).toContain('<option value="WA:Yakima" selected="">Yakima County, WA</option>');
+    expect(titles(searched)).toEqual(['Student internet program']);
+    const empty = render('/resources/?area=WA:Yakima&need=service:moving_help');
+    expect(empty).toContain('No matching resources for Yakima County, WA');
+  });
+});
+
+describe('show 20, then more', () => {
+  const name = (index: number) => `Provider ${String(index).padStart(3, '0')}`;
+  beforeEach(() => {
+    data.programs = Array.from({ length: 45 }, (_, index) => ({
+      ...base, id: `p${index}`, program_name: name(index), service_areas: [{ state: 'OR' as const, county: index < 30 ? 'Lane' : 'Marion' }],
+    }));
+  });
+  it('renders the first 20 cards, the full count and the next step', () => {
+    const html = render();
+    expect(titles(html)).toEqual(Array.from({ length: 20 }, (_, index) => name(index)));
+    expect(html).toMatch(/<h2 id="resource-results-heading" role="status" aria-live="polite"[^>]*>45 resources<\/h2>/);
+    expect(html).toContain('Showing 20 of 45');
+    expect(html).toContain('>Show 20 more</button>');
+  });
+  it('shows the cards revealed earlier when the visitor comes back to this list', () => {
+    const html = render('/resources/', '', { key: '/resources/', count: 40 });
+    expect(titles(html)).toHaveLength(40);
+    expect(html).toContain('Showing 40 of 45');
+    expect(html).toContain('>Show 5 more</button>');
+  });
+  it('starts again at 20 for another filter, sort or area', () => {
+    for (const path of ['/resources/?area=OR%3ALane', '/resources/?sort=alpha', '/resources/?need=category%3Asupportive_services']) {
+      const html = render(path, '', { key: '/resources/', count: 40 });
+      expect(titles(html), path).toHaveLength(20);
+    }
+    expect(render('/resources/?area=OR%3ALane')).toContain('Showing 20 of 30');
+  });
+  it('prerenders the first 20 and hydrates to the same HTML', () => {
+    const prerendered = render();
+    data.clientReady = false;
+    expect(render('/resources/?sort=alpha', 'provider', { key: '/resources/', count: 40 })).toBe(prerendered);
+    expect(titles(prerendered)).toHaveLength(20);
+  });
+  it('has no paging control when everything fits', () => {
+    const html = render('/resources/?area=OR%3AMarion');
+    expect(titles(html)).toHaveLength(15);
+    expect(html).not.toContain('Showing');
   });
 });

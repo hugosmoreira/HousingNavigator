@@ -60,6 +60,11 @@
   status = 200
 
 [[redirects]]
+  from = "/contact"
+  to = "/spa.html"
+  status = 200
+
+[[redirects]]
   from = "/login"
   to = "/spa.html"
   status = 200
