@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import 'dotenv/config';
+import { readAllRows } from './readAllRows.mjs';
 import { createEntitySlug } from '../src/lib/entityRoutes';
 import {
   affordablePropertyFromRow,
@@ -125,31 +126,15 @@ function validateSupabaseUrl(value: string): void {
   }
 }
 
-async function fetchPublicRows<T>(view: string, columns: string): Promise<T[]> {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 20_000);
-  try {
-    const response = await fetch(
-      `${supabaseUrl}/rest/v1/${view}?select=${encodeURIComponent(columns)}&published=eq.true`,
-      {
-        headers: {
-          apikey: anonKey!,
-          Authorization: `Bearer ${anonKey}`,
-        },
-        signal: controller.signal,
-      },
-    );
-    if (!response.ok) {
-      throw new Error(`Public snapshot request failed for ${view} (${response.status}).`);
-    }
-    const rows = (await response.json()) as unknown;
-    if (!Array.isArray(rows)) {
-      throw new Error(`Public snapshot response for ${view} was not an array.`);
-    }
-    return rows as T[];
-  } finally {
-    clearTimeout(timeout);
-  }
+// Read in pages: the API returns at most 1,000 rows per request and gives no
+// error when it cuts a list, which would leave listings without a page.
+function fetchPublicRows<T>(view: string, columns: string): Promise<T[]> {
+  return readAllRows<T>({
+    baseUrl: supabaseUrl!,
+    key: anonKey!,
+    table: view,
+    query: `select=${encodeURIComponent(columns)}&published=eq.true`,
+  });
 }
 
 function attachExistingResourceRoutes(

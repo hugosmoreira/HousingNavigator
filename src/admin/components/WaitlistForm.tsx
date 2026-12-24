@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
+import { readAllPages } from '../../lib/readAllPages';
 import { requireSupabase } from '../../lib/supabaseClient';
 import { WAITLIST_TYPES, WAITLIST_TYPE_LABELS } from '../../data/affordableHousing';
 import { COUNTIES_BY_STATE, SUPPORTED_STATES, isSupportedState } from '../../data/serviceAreas';
@@ -62,13 +63,13 @@ export default function WaitlistForm({ mode, waitlistId }: WaitlistFormProps) {
 
   useEffect(() => {
     let active = true;
-    void requireSupabase().then((client) => client
+    // Every property for the picker, in pages so a long list is never cut.
+    void requireSupabase().then((client) => readAllPages<AffordablePropertyRow>((from, to) => client
       .from('affordable_properties_admin')
       .select('id,name,city,state,linked_waitlist_id')
-      .order('name'))
-      .then(({ data, error: propertyError }) => {
-        if (propertyError) throw propertyError;
-        if (active) setProperties((data ?? []) as AffordablePropertyRow[]);
+      .order('name').order('id').range(from, to)))
+      .then((rows) => {
+        if (active) setProperties(rows);
       })
       .catch((err) => {
         if (active) setError(err instanceof Error ? err.message : 'Failed to load affordable properties');

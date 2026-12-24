@@ -34,6 +34,7 @@ import './loadScriptEnv.ts';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { assertApplyTarget, cliOption } from './importIdentity.ts';
 import { planCatalogResources, type LiveResourceIdentity } from './importPlans.ts';
+import { readAllPages } from '../src/lib/readAllPages.ts';
 
 import {
   DIRECTORY_CATEGORIES,
@@ -152,19 +153,10 @@ function waitlistToInsert(entry: WaitlistEntry): WaitlistInsert {
 }
 
 /** Reads every row (PostgREST caps a single response), so the plan is never built on a partial table. */
-async function fetchAll<T>(client: SupabaseClient, table: string, columns: string): Promise<T[]> {
-  const pageSize = 1000;
-  const rows: T[] = [];
-  for (let from = 0; ; from += pageSize) {
-    const { data, error } = await client
-      .from(table)
-      .select(columns)
-      .order('id')
-      .range(from, from + pageSize - 1);
-    if (error) throw error;
-    rows.push(...((data ?? []) as T[]));
-    if (!data || data.length < pageSize) return rows;
-  }
+function fetchAll<T>(client: SupabaseClient, table: string, columns: string): Promise<T[]> {
+  return readAllPages<T>((from, to) =>
+    client.from(table).select(columns).order('id').range(from, to),
+  );
 }
 
 async function main() {

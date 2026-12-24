@@ -1,3 +1,4 @@
+import { readAllPages } from '../lib/readAllPages';
 import { requireSupabase } from '../lib/supabaseClient';
 import type { CheckerHealthReport } from '../../supabase/functions/_shared/checkerHealth.ts';
 
@@ -165,13 +166,18 @@ export function buildAutomationHealth(
 
 export async function loadAutomationHealth(): Promise<AutomationHealthSnapshot> {
   const client = await requireSupabase();
-  const [waitlistsResult, checksResult, suggestionsResult] = await Promise.all([
-    client
-      .from('waitlists_admin')
-      .select(
-        'id,housing_authority,program_name,status,published,auto_check_enabled,check_failures,last_auto_check_at,last_checked,source_url',
-      )
-      .eq('published', true),
+  const [waitlists, checksResult, suggestionsResult] = await Promise.all([
+    // Every published waitlist, read in pages so a long list is never cut.
+    readAllPages<AutomationWaitlist>((from, to) =>
+      client
+        .from('waitlists_admin')
+        .select(
+          'id,housing_authority,program_name,status,published,auto_check_enabled,check_failures,last_auto_check_at,last_checked,source_url',
+        )
+        .eq('published', true)
+        .order('id')
+        .range(from, to),
+    ),
     client
       .from('waitlist_status_checks')
       .select('id,waitlist_id,checked_at,action,error,evidence_verified')
@@ -183,11 +189,11 @@ export async function loadAutomationHealth(): Promise<AutomationHealthSnapshot> 
       .eq('status', 'pending'),
   ]);
 
-  const error = [waitlistsResult.error, checksResult.error, suggestionsResult.error].find(Boolean);
+  const error = [checksResult.error, suggestionsResult.error].find(Boolean);
   if (error) throw error;
 
   return buildAutomationHealth(
-    (waitlistsResult.data ?? []) as AutomationWaitlist[],
+    waitlists,
     (checksResult.data ?? []) as AutomationCheck[],
     suggestionsResult.count ?? 0,
   );

@@ -56,6 +56,7 @@ import {
   type LiveWaitlistRow,
   type WaitlistPatchPlan,
 } from './importPlans.ts';
+import { readAllPages } from '../src/lib/readAllPages.ts';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -457,14 +458,13 @@ async function main() {
     auth: { autoRefreshToken: false, persistSession: false },
   });
 
-  const { data: existingRows, error: existErr } = await client
-    .from('waitlists')
-    .select(LIVE_COLUMNS)
-    .in('id', merged.map((r) => r.id));
-  if (existErr) throw existErr;
-  const existingById = new Map(
-    ((existingRows ?? []) as LiveWaitlist[]).map((r) => [r.id, r]),
+  // Read the whole live table in pages and match by id here. One request
+  // returns at most 1,000 rows, and a cut list would make the plan insert
+  // waitlists that already exist.
+  const existingRows = await readAllPages<LiveWaitlist>((from, to) =>
+    client.from('waitlists').select(LIVE_COLUMNS).order('id').range(from, to),
   );
+  const existingById = new Map(existingRows.map((r) => [r.id, r]));
 
   const willInsert: WaitlistRowInsert[] = [];
   const willUpdate: Array<{ id: string; label: string; plan: WaitlistPatchPlan }> = [];
