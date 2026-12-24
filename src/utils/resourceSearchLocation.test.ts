@@ -69,9 +69,13 @@ describe('location recognition', () => {
     expect(result.choices).toContainEqual({ state: 'WA', county: 'Spokane' });
   });
 
-  it.each(['Boston', 'Vancouver BC', 'Spokane Idaho', 'Washington DC', 'me', 'Portland Maine', 'Salem, MA', 'Albany New York'])('does not call unrelated results local to %s, and does not hide every result either', place => {
+  it.each(['Boston', 'Vancouver BC', 'Spokane Idaho', 'Washington DC', 'Portland Maine', 'Salem, MA', 'Albany New York'])('does not call unrelated results local to %s, and does not hide every result either', place => {
     const result = resourceSearchContext(`rent near ${place}`);
     expect(result).toMatchObject({ status: 'unrecognized', mention: place, needsChoice: false, locations: [], text: `rent near ${place}` });
+  });
+
+  it.each(['rent help near me', 'shelter near here', 'food in my area', 'help in Spanish', 'ayuda en español in español'])('shows no place notice for %s', query => {
+    expect(parseResourceLocation(query)).toMatchObject({ text: query, status: 'none', mention: null });
   });
 
   it.each(['Washington Tenants Union', 'Oregon Law Center', 'Multnomah County Joint Office of Homeless Services', 'evicton', 'help with move in costs', 'help in person', 'walk-in shelter', 'rent help'])('keeps ordinary keyword/provider searches intact: %s', query => {

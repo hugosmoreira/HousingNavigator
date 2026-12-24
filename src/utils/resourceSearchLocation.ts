@@ -144,8 +144,9 @@ export function parseResourceLocation(query: string): ResourceSearchLocation {
     const prefix = query.slice(0, match.index).trim();
     const tail = query.slice(match.index + match[0].length);
     // Preserve move-in/drop-in services, Outside In, "Just in Case" and Community in Action.
+    // "near me", "in my area" and "in Spanish" name no place, so they get no place notice.
     return !/\b(?:move|sign|walk|drop|outside)[ -]?$/i.test(prefix) &&
-      !/^(?:person|crisis|need|advance|place|case|action)\b/i.test(tail);
+      !/^(?:person|crisis|need|advance|place|case|action|me|here|my|spanish|english|espa[nñ]ol)(?![\p{L}\p{N}])/iu.test(tail);
   });
   let unmatched = '';
   let afterPlace: (shown: string[], length: number) => string = () => '';
