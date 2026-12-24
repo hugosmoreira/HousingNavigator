@@ -17,6 +17,12 @@ import ShowMore from '../components/ShowMore';
 import { useUserData } from '../auth/UserDataContext';
 import { WAITLIST_TYPE_LABELS, WAITLIST_TYPES } from '../data/affordableHousing';
 import { waitlistPath } from '../lib/entityRoutes';
+import { waitlistServesCounty } from '../utils/waitlistCounties';
+import {
+  waitlistCountyLabels,
+  waitlistCountyOptions,
+  waitlistCoverageText,
+} from '../utils/waitlistCoverage';
 import type { WaitlistStatus, WaitlistType } from '../types';
 
 interface StatusPresentation {
@@ -95,16 +101,13 @@ export default function Waitlist() {
   const [county, setCounty] = useState<string | 'all'>('all');
   const [waitlistType, setWaitlistType] = useState<WaitlistType | 'all'>('all');
 
-  const counties = useMemo(() => {
-    const set = new Set<string>();
-    waitlists.forEach((wl) => set.add(wl.county));
-    return Array.from(set).sort();
-  }, [waitlists]);
+  // Every county a list serves, not only its main county.
+  const counties = useMemo(() => waitlistCountyOptions(waitlists), [waitlists]);
 
   const visible = useMemo(() => {
     const filtered = waitlists.filter((wl) => {
       if (statusFilter !== 'all' && wl.status !== statusFilter) return false;
-      if (county !== 'all' && wl.county !== county) return false;
+      if (county !== 'all' && !waitlistServesCounty(wl, county)) return false;
       if (waitlistType !== 'all' && wl.waitlist_type !== waitlistType) return false;
       return true;
     });
@@ -272,6 +275,7 @@ export default function Waitlist() {
             // reopen — most recently <month>".
             const lastOpened = wl.status !== 'open' ? formatLastOpened(wl.last_opened_at) : null;
             const hasLink = Boolean(wl.website);
+            const countyLabels = waitlistCountyLabels(wl);
             return (
               <div
                 key={wl.id}
@@ -300,7 +304,14 @@ export default function Waitlist() {
 
                 <div className="flex flex-wrap items-center gap-2 mb-4">
                   <span className="px-2.5 py-1 rounded-full text-xs font-medium border border-surface-container-highest text-on-surface-variant">
-                    {wl.county} County
+                    {countyLabels.main}
+                    {countyLabels.more && (
+                      <>
+                        {' '}
+                        <span aria-hidden="true">{countyLabels.more}</span>
+                        <span className="sr-only">. Serves {waitlistCoverageText(wl)}</span>
+                      </>
+                    )}
                   </span>
                   {lastChecked && (
                     <span className="inline-flex items-center gap-1.5 bg-surface-container-low text-on-surface-variant text-xs px-2.5 py-1 rounded-full font-medium">

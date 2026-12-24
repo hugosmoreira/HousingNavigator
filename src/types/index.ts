@@ -178,7 +178,10 @@ export interface WaitlistEntry {
   /** Stable catalog identity used in public URLs when the backing row has a database UUID. */
   route_id?: string;
   agency: string;
+  /** Main county, used for sorting and the short label. */
   county: string;
+  /** Other counties the same list serves. Read coverage with waitlistCounties(). */
+  served_counties?: string[];
   status: WaitlistStatus;
   last_checked: string;
   website: string;

@@ -19,6 +19,8 @@ import { WAITLIST_TYPE_LABELS } from '../data/affordableHousing';
 import ReportListingLink from '../components/ReportListingLink';
 import { affordablePropertyPath, findWaitlistBySlug, waitlistPath } from '../lib/entityRoutes';
 import type { WaitlistStatus } from '../types';
+import { waitlistCounties } from '../utils/waitlistCounties';
+import { waitlistCountyLabels, waitlistCoverageText } from '../utils/waitlistCoverage';
 import NotFound from './NotFound';
 
 const STATUS_PRESENTATION: Record<WaitlistStatus, { label: string; className: string; Icon: LucideIcon }> = {
@@ -56,6 +58,9 @@ export default function WaitlistDetail() {
   const checked = formatDate(waitlist.last_checked);
   const verificationSourceUrl =
     waitlist.source_url || waitlist.application_link || waitlist.website;
+  const countyLabels = waitlistCountyLabels(waitlist);
+  const servesSeveralCounties = waitlistCounties(waitlist).length > 1;
+  const coverage = waitlistCoverageText(waitlist);
   const linkedProperty = waitlist.affordable_property_id
     ? properties.find((property) => property.id === waitlist.affordable_property_id)
     : undefined;
@@ -75,7 +80,8 @@ export default function WaitlistDetail() {
               <StatusIcon className="h-4 w-4" aria-hidden="true" /> {presentation.label}
             </span>
             <span className="rounded-full border border-surface-container-highest px-3 py-1 text-xs font-medium text-on-surface-variant">
-              {waitlist.county} County
+              {countyLabels.main}
+              {countyLabels.more && <span aria-hidden="true"> {countyLabels.more}</span>}
             </span>
             {waitlist.waitlist_type && (
               <span className="rounded-full border border-primary/20 bg-primary/5 px-3 py-1 text-xs font-medium text-primary">
@@ -106,6 +112,9 @@ export default function WaitlistDetail() {
                 <dd className="mt-1 font-semibold text-on-surface">{checked || 'Verification pending'}</dd>
               </div>
             </dl>
+            {servesSeveralCounties && (
+              <p className="mt-5 font-semibold text-on-surface">Serves {coverage}.</p>
+            )}
             {waitlist.notes && <p className="mt-5 leading-relaxed text-on-surface-variant">{waitlist.notes}</p>}
           </section>
 
@@ -133,7 +142,8 @@ export default function WaitlistDetail() {
         <aside className="h-fit rounded-2xl border border-surface-container-highest bg-surface-container-lowest p-6 shadow-sm">
           <h2 className="mb-5 text-lg font-headline font-bold text-on-surface">Official information</h2>
           <p className="flex items-start gap-3 text-sm text-on-surface-variant">
-            <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" /> {waitlist.county} County
+            <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+            {servesSeveralCounties ? `Serves ${coverage}` : countyLabels.main}
           </p>
           <p className="mt-4 flex items-start gap-3 text-sm text-on-surface-variant">
             <CalendarCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />

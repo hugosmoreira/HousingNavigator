@@ -21,6 +21,7 @@ import {
 } from '../../data/categoryMap';
 import { normalizeServiceAreas } from '../../data/serviceAreas';
 import { normalizeResourceServiceTags } from '../../data/resourceServiceTags';
+import { waitlistCounties } from '../../utils/waitlistCounties';
 import type {
   AffordablePropertyRow,
   DecisionRuleRow,
@@ -113,6 +114,21 @@ export function decisionRuleFromRow(row: DecisionRuleRow): DecisionRule {
   };
 }
 
+/**
+ * The other counties of a waitlist row, cleaned: no blanks, no repeats and not
+ * the main county again. Returns undefined when there are none, and when the
+ * column is missing (before migration 0034). A waitlist without other counties
+ * then maps to the same record before and after the migration, so applying
+ * the migration alone does not make the public pages look out of date.
+ */
+function otherCounties(row: WaitlistRow): string[] | undefined {
+  if (!Array.isArray(row.served_counties)) return undefined;
+  const served = row.served_counties.filter((name) => typeof name === 'string');
+  const main = row.county?.trim() ?? '';
+  const others = waitlistCounties({ county: main, served_counties: served }).slice(main ? 1 : 0);
+  return others.length > 0 ? others : undefined;
+}
+
 export function waitlistFromRow(row: WaitlistRow): WaitlistEntry {
   const agency = row.program_name
     ? `${row.housing_authority} — ${row.program_name}`
@@ -121,6 +137,7 @@ export function waitlistFromRow(row: WaitlistRow): WaitlistEntry {
     id: row.id,
     agency,
     county: row.county,
+    served_counties: otherCounties(row),
     status: row.status,
     last_checked: row.last_checked ?? '',
     website: row.application_link ?? row.source_url ?? '',
