@@ -10,6 +10,7 @@ import ShowMore from '../components/ShowMore';
 import { countyPageFor } from '../data/countyPages';
 import { findLocalLandingPage } from '../data/localLandingPages';
 import { availableCounties, STATE_NAMES, SUPPORTED_STATES, serviceAreaSummary } from '../data/serviceAreas';
+import { madeForHousehold } from '../data/resourceGroups';
 import { matchesResourceFilters } from '../utils/resourceFilters';
 import { searchPrograms } from '../utils/resourceSearch';
 import { resourceSearchContext } from '../utils/resourceSearchLocation';
@@ -45,6 +46,12 @@ export default function Resources() {
     return { state, counties: selected && !listed.includes(selected) ? [...listed, selected].sort((a, b) => a.localeCompare(b)) : listed };
   }), [programs, context.location?.state, context.location?.county]);
 
+  // Only needs that have at least one listing, plus the selected one. A new
+  // category stays out of the menu until a listing uses it.
+  const needOptions = useMemo(() => RESOURCE_NEEDS.filter(option => option.value === need ||
+    programs.some(program => matchesResourceFilters(program, { ...needFilters(option.value), household: null, state: 'All', county: 'All' }))),
+    [programs, need]);
+
   function update(patch: Partial<DirectoryState>, replace = false) {
     const next = { ...filters, ...patch, invalidLink: false };
     navigate(directoryUrl(next), { replace, state: { resourceQuery: next.query }, preventScrollReset: true });
@@ -62,7 +69,9 @@ export default function Resources() {
       matchesResourceFilters(program, { ...taxonomy, household, state: 'All', county: 'All' }));
     if (sort === 'alpha') ranked.sort((a, b) => a.program.program_name.localeCompare(b.program.program_name));
     else if (sort === 'recent') ranked.sort((a, b) => (b.program.last_verified || '').localeCompare(a.program.last_verified || ''));
+    // Listings made for the chosen group come before the general ones.
     else if (ranked.every(item => item.score === 0)) ranked.sort((a, b) =>
+      Number(madeForHousehold(b.program, household)) - Number(madeForHousehold(a.program, household)) ||
       b.program.priority_score - a.program.priority_score || a.program.program_name.localeCompare(b.program.program_name));
     return ranked;
   }, [programs, query, need, area?.state, area?.county, area === undefined, household, sort, needsChoice]);
@@ -99,7 +108,7 @@ export default function Resources() {
               <span className="block text-sm font-semibold mb-1.5">Help needed</span>
               <select value={need} onChange={event => update({ need: event.target.value as ResourceNeed })} className={controlClass}>
                 <option value="all">All resources</option>
-                {RESOURCE_NEEDS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+                {needOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
               </select>
             </label>
 

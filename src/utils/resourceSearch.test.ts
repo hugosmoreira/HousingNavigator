@@ -107,6 +107,20 @@ describe('searchPrograms', () => {
     expect(results[0].program.id).toBe('sec8');
   });
 
+  it('finds the new categories and groups by the words people use', () => {
+    const firstCall = program({ id: 'first', program_name: 'County Housing Hotline', directory_category: 'coordinated_entry' });
+    const navigation = program({ id: 'nav', program_name: 'Housing Help Desk', directory_category: 'case_management' });
+    const authority = program({ id: 'pha', program_name: 'Valley Housing Office', directory_category: 'housing_authority' });
+    const tribal = program({ id: 'tribal', program_name: 'Housing Department', who_it_helps: ['tribal'] });
+    const all = [firstCall, navigation, authority, tribal];
+    expect(searchPrograms(all, 'first call')[0]?.program.id).toBe('first');
+    expect(searchPrograms(all, 'coordinated entry')[0]?.program.id).toBe('first');
+    expect(searchPrograms(all, 'case manager')[0]?.program.id).toBe('nav');
+    expect(searchPrograms(all, 'housing navigator')[0]?.program.id).toBe('nav');
+    expect(searchPrograms(all, 'housing authority')[0]?.program.id).toBe('pha');
+    expect(searchPrograms(all, 'native american').map((r) => r.program.id)).toEqual(['tribal']);
+  });
+
   it('tolerates a single-character typo on tokens of length >= 4', () => {
     const target = program({
       id: 'target',

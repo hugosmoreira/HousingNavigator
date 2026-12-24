@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bell, ArrowUpRight, Trash2 } from 'lucide-react';
 import { useUserData } from '../../auth/UserDataContext';
+import OldDateBadge from '../../components/OldDateBadge';
 import { fetchWaitlistsByIds } from '../../services/userData';
 import type { WaitlistRow } from '../../services/data/dbTypes';
 
@@ -194,6 +195,7 @@ export default function WaitlistAlertsPanel() {
                     {status.label}
                   </span>
                   <span>Last checked {formatDate(row.last_checked)}</span>
+                  <OldDateBadge kind="waitlist" date={row.last_checked} />
                   {sourceUrl && (
                     <a
                       href={sourceUrl}

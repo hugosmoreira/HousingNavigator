@@ -102,3 +102,63 @@ hidden and preserve unrelated local research files. A subsequent approved
 release should use the existing required CI/Netlify checks and repeat the
 public-catalog preservation check. Do not combine it with new resources,
 taxonomy changes, admin features, or a framework/hosting migration.
+
+## December 2026: clearer categories, groups and old-date notes
+
+### Categories
+
+"Supportive services" had become the place for every listing that fit nowhere
+else. Three categories now stand on their own. "Supportive services" stays for
+the rest.
+
+| Key | Public label | What belongs there |
+| --- | --- | --- |
+| `coordinated_entry` | First call | The local front door: coordinated entry, community action intake, 211-type lines. |
+| `housing_authority` | Housing authority | The main listing for a local housing authority. |
+| `case_management` | Case management and navigation | A worker you call or visit, who helps you plan and apply. |
+| `outreach` | Street outreach (was "Outreach") | A team that comes to people who live outside. |
+
+The category is plain text in `resources.category`. No database rule limits
+the values, so this change has no migration. A build that does not know a
+category shows it as "Supportive services".
+
+"First call" is first in the Help needed list and in the admin form.
+
+### Who it serves
+
+Youth, veterans, older adults and Native and tribal communities are groups,
+not categories. A rent program for veterans is still rent assistance. Groups
+use the existing `who_it_helps` list, with two new values: `youth` and
+`tribal`. The "Who it's for" filter offers them, and it works together with any
+category.
+
+A card shows a tag such as "For veterans" when the listing is made for that
+group (`src/data/resourceGroups.ts`):
+
+- `youth` and `tribal` always show a tag.
+- `veteran` and `senior` show a tag only when the listing does not also name
+  `single_adult`. Most general listings name every group to say "everyone".
+
+When a group is chosen in the filter, listings made for that group come first.
+The admin form has a "Who it serves" set of boxes for these values.
+
+Deploy the code before any listing gets a new category or group. An older
+build shows a new category as "Supportive services" and has no label for the
+two new groups.
+
+### Old-date notes
+
+A small note appears next to the date when a listing was last checked a long
+time ago: more than 90 days for resources and properties, more than 30 days
+for waitlists. The limits and the wording are in `src/lib/listingAge.ts`. The
+note says "Checked over 90 days ago. Call to confirm." It uses words and an
+icon, not color alone.
+
+Days are counted as calendar days on the US west coast, so the answer does not
+depend on the time zone of the reader or the build server.
+
+The note is in the prerendered HTML. A prerendered page can be several days
+old, so the page counts from the build day first (`__BUILD_DAY__` in
+`vite.config.ts`, the same value in the HTML and in the browser code). Right
+after the page becomes interactive it counts again from the real day and adds
+the note where a listing became old since the build.

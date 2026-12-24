@@ -90,6 +90,12 @@ await addResource(9); await setState(9,{status:'not_checked',leaseUntil:new Date
 await test('due list: never-checked first by priority, then oldest; crisis help every 14 days',async()=>{
   assert.deepEqual(await due(5),[id(2),id(1),id(5),id(3)]);
 });
+await test('the categories split from supportive services keep the 30-day interval',async()=>{
+  for(const category of ['coordinated_entry','housing_authority','case_management','supportive_services']){
+    assert.equal(await scalar("select resource_source_check_interval($1)=interval '30 days'",[category]),true,category);
+  }
+  assert.equal(await scalar("select resource_source_check_interval('rent_assistance')=interval '14 days'"),true);
+});
 await test('due list excludes drafts, missing sources, retry delays and active leases',async()=>{
   const all=await due(5);
   for(const n of [4,6,7,8,9]) assert.ok(!all.includes(id(n)),'resource '+n+' should not be due');

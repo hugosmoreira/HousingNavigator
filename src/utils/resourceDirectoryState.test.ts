@@ -34,6 +34,31 @@ describe('one resource directory state', () => {
       ...DIRECTORY_CATEGORIES.map(value => `category:${value}`), ...RESOURCE_SERVICE_TAGS.map(value => `service:${value}`),
     ].sort());
   });
+  it('lists "First call" first, then crisis help, then move-in services', () => {
+    expect(RESOURCE_NEEDS.slice(0, 8).map(option => option.label)).toEqual([
+      'First call', 'Rent assistance', 'Eviction prevention', 'Emergency shelter',
+      'Moving help', 'Move-in costs', 'Furniture', 'Utility help',
+    ]);
+    const labels = RESOURCE_NEEDS.map(option => option.label);
+    for (const label of ['Street outreach', 'Case management and navigation', 'Housing authority', 'Supportive services']) {
+      expect(labels).toContain(label);
+    }
+    expect(new Set(labels).size).toBe(labels.length);
+  });
+  it('reads the new categories and groups from a link', () => {
+    for (const category of ['coordinated_entry', 'housing_authority', 'case_management'] as const) {
+      const state = readDirectoryState('/resources/', '?need=category:' + category);
+      expect(state).toMatchObject({ need: 'category:' + category, invalidLink: false });
+      expect(needFilters(state.need)).toEqual({ categories: [category], serviceTags: [] });
+    }
+    expect(RESOURCE_HOUSEHOLDS.map(option => option.value)).toEqual(
+      ['single_adult', 'family', 'senior', 'disability', 'veteran', 'youth', 'tribal']);
+    // A group and a category work together in one link.
+    expect(readDirectoryState('/resources/', '?need=category:rent_assistance&household=veteran'))
+      .toMatchObject({ need: 'category:rent_assistance', household: 'veteran', invalidLink: false });
+    expect(readDirectoryState('/resources/', '?household=tribal')).toMatchObject({ household: 'tribal', invalidLink: false });
+    expect(readDirectoryState('/resources/', '?household=students').invalidLink).toBe(true);
+  });
   it.each(RESOURCE_NEEDS)('maps $value without a hidden cross-group filter', option => {
     const filters = needFilters(option.value);
     expect(filters.categories.length + filters.serviceTags.length).toBe(1);

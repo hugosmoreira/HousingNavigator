@@ -20,12 +20,20 @@ export type IntakeSituation = 'homeless' | 'eviction_notice' | 'at_risk';
 
 export type Goal = 'shelter' | 'stay_housed' | 'long_term_housing';
 
+/**
+ * Who a listing serves, stored in `who_it_helps`. `single_adult` and
+ * `family` are household types. The others are groups of people. A listing
+ * made for one group names the group and leaves out `single_adult`; see
+ * `src/data/resourceGroups.ts`.
+ */
 export type HouseholdType =
   | 'single_adult'
   | 'family'
   | 'senior'
   | 'veteran'
-  | 'disability';
+  | 'disability'
+  | 'youth'
+  | 'tribal';
 
 export type ProgramCategory =
   | 'emergency_shelter'
@@ -39,19 +47,24 @@ export type ProgramCategory =
 /**
  * Directory taxonomy used by the public Resource Directory.
  *
- * Aligned to the nine resource types in the product spec. Distinct from
- * the legacy `ProgramCategory` (which the deterministic recommendation
- * engine still consumes) so the directory can evolve independently.
+ * Distinct from the legacy `ProgramCategory` (which the deterministic
+ * recommendation engine still consumes) so the directory can evolve
+ * independently. The database stores these values as plain text in
+ * `resources.category`. A value this code does not know is shown as
+ * `supportive_services`.
  *
  * `categoryMap.ts` translates raw CSV strings and legacy `ProgramCategory`
  * values into one of these.
  */
 export type DirectoryCategory =
+  | 'coordinated_entry'
   | 'rent_assistance'
   | 'eviction_prevention'
   | 'emergency_shelter'
   | 'outreach'
+  | 'case_management'
   | 'rapid_rehousing'
+  | 'housing_authority'
   | 'public_housing'
   | 'section8_waitlist'
   | 'legal_aid'

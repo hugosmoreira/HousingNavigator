@@ -45,6 +45,23 @@ describe('matchesResourceFilters household filter', () => {
     expect(matchesResourceFilters(program(['senior', 'family']), { ...ALL, household: 'family' })).toBe(true);
   });
 
+  it('lets a group work with any category: a rent program for veterans is still rent help', () => {
+    const veteranRent = { ...program(['veteran']), directory_category: 'rent_assistance' as const };
+    expect(matchesResourceFilters(veteranRent, { ...ALL, categories: ['rent_assistance'] })).toBe(true);
+    expect(matchesResourceFilters(veteranRent, { ...ALL, categories: ['rent_assistance'], household: 'veteran' })).toBe(true);
+    expect(matchesResourceFilters(veteranRent, { ...ALL, categories: ['coordinated_entry'], household: 'veteran' })).toBe(false);
+    expect(matchesResourceFilters(veteranRent, { ...ALL, household: 'youth' })).toBe(false);
+  });
+
+  it('filters by the new categories and the youth and tribal groups', () => {
+    const firstCall = { ...program(['single_adult', 'family']), directory_category: 'coordinated_entry' as const };
+    expect(matchesResourceFilters(firstCall, { ...ALL, categories: ['coordinated_entry'] })).toBe(true);
+    expect(matchesResourceFilters(firstCall, { ...ALL, categories: ['supportive_services'] })).toBe(false);
+    expect(matchesResourceFilters(program(['youth']), { ...ALL, household: 'youth' })).toBe(true);
+    expect(matchesResourceFilters(program(['single_adult', 'family', 'tribal']), { ...ALL, household: 'tribal' })).toBe(true);
+    expect(matchesResourceFilters(program(['single_adult', 'family']), { ...ALL, household: 'tribal' })).toBe(false);
+  });
+
   it('does not filter by household when none is selected', () => {
     expect(matchesResourceFilters(program(['senior']), ALL)).toBe(true);
   });

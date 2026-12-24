@@ -74,6 +74,24 @@ const resolve=async(id,action,user=adminId)=>{
   return asRole('authenticated',user,()=>scalar('select resolve_resource_source_finding($1,$2,$3::jsonb)',[id,action,JSON.stringify(expected)]));
 };
 
+// The three categories split from supportive_services and the youth and tribal
+// groups are plain text values. No check constraint limits them, so they need
+// no migration: the public view returns them as stored.
+await test('new directory categories and groups are stored and shown without a migration',async()=>{
+  await db.exec('begin');
+  try{
+    for(const [n,category,groups] of [[1,'coordinated_entry','{single_adult,family}'],[2,'housing_authority','{single_adult,family,tribal}'],[3,'case_management','{youth}']]){
+      await db.query("insert into resources(name,category,county,state,who_it_helps,published) values($1,$2,'Lane','OR',$3::text[],true)",['Category check '+n,category,groups]);
+    }
+    const rows=(await db.query("select category,who_it_helps from resources_public where name like 'Category check %' order by name")).rows;
+    assert.deepEqual(rows,[
+      {category:'coordinated_entry',who_it_helps:['single_adult','family']},
+      {category:'housing_authority',who_it_helps:['single_adult','family','tribal']},
+      {category:'case_management',who_it_helps:['youth']},
+    ]);
+    assert.equal(await scalar("select count(*)::int from pg_constraint where conrelid='public.resources'::regclass and contype='c' and (pg_get_constraintdef(oid) like '%category%' or pg_get_constraintdef(oid) like '%who_it_helps%')"),0);
+  }finally{await db.exec('rollback');}
+});
 await test('two overlapping checks cannot claim the same resource',async()=>{
   assert.ok(await scalar('select claim_resource_source_check($1)',[resourceId]));
   assert.equal(await scalar('select claim_resource_source_check($1)',[resourceId]),null);

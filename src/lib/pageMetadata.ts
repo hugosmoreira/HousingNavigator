@@ -14,6 +14,7 @@ import {
 } from './entityRoutes';
 import { liveListingMetadata } from './liveListingMetadata';
 import type { AffordableProperty, Program, WaitlistEntry } from '../types';
+import { waitlistCoverageText } from '../utils/waitlistCoverage';
 import { SITE_URL } from './siteUrl';
 
 export { SITE_URL };
@@ -209,7 +210,7 @@ function resolveDetailMetadata(path: string): PageMetadata | null {
     const waitlist = findWaitlistBySlug(STATIC_WAITLISTS, waitlistMatch[1]);
     if (!waitlist || normalizePagePath(waitlistPath(waitlist)) !== path) return null;
     const summary = waitlist.notes ||
-      `Check the latest reported housing waitlist status for ${waitlist.agency} in ${waitlist.county} County.`;
+      `Check the latest reported housing waitlist status for ${waitlist.agency} in ${waitlistCoverageText(waitlist)}.`;
     return {
       title: shorten(`${waitlist.agency} waitlist | Housing Navigator`, 65),
       description: shorten(summary, 155),

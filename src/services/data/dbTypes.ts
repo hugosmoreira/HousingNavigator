@@ -104,6 +104,11 @@ export interface WaitlistRow {
   last_auto_check_at?: string | null;
   waitlist_type?: WaitlistType;
   affordable_property_id?: string | null;
+  /**
+   * Other counties the same list serves (migration 0034). Missing until that
+   * migration is applied, so every reader must accept a row without it.
+   */
+  served_counties?: string[] | null;
 }
 
 export interface AffordablePropertyRow {

@@ -4,11 +4,17 @@ import { ArrowLeft } from 'lucide-react';
 import { readAllPages } from '../../lib/readAllPages';
 import { requireSupabase } from '../../lib/supabaseClient';
 import { WAITLIST_TYPES, WAITLIST_TYPE_LABELS } from '../../data/affordableHousing';
-import { COUNTIES_BY_STATE, SUPPORTED_STATES, isSupportedState } from '../../data/serviceAreas';
+import { COUNTIES_BY_STATE, STATE_NAMES, SUPPORTED_STATES, isSupportedState } from '../../data/serviceAreas';
 import type { AffordablePropertyRow, WaitlistRow } from '../../services/data/dbTypes';
 import type { SupportedState, WaitlistStatus, WaitlistType } from '../../types';
 import { Field, Select, TextArea, TextInput, Toggle } from './FormField';
 import { publicPagesChanged } from '../publicPagesStore';
+import {
+  cleanServedCounties,
+  otherCountyChoices,
+  toggleServedCounty,
+  unknownServedCounties,
+} from '../waitlistServedCounties';
 
 /** Today's date in the admin's own time zone, as YYYY-MM-DD for a date input. */
 function todayLocalIsoDate(): string {
@@ -43,6 +49,7 @@ const EMPTY: WaitlistDraft = {
   published: false,
   waitlist_type: 'other',
   affordable_property_id: null,
+  served_counties: [],
 };
 
 export interface WaitlistFormProps {
@@ -61,6 +68,23 @@ export default function WaitlistForm({ mode, waitlistId }: WaitlistFormProps) {
   // checked" to today and a reverted status can restore the saved date.
   const loaded = useRef<{ status: WaitlistStatus; lastChecked: string | null } | null>(null);
   const lastCheckedTouched = useRef(false);
+  // Does the database have the served_counties column (migration 0034)?
+  // null: not known yet. false: no, so the field is hidden and never sent.
+  const [countiesReady, setCountiesReady] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    if (mode !== 'new') return;
+    let active = true;
+    void requireSupabase()
+      .then((client) => client.from('waitlists_admin').select('served_counties').limit(1))
+      .then(({ error: err }) => {
+        if (active) setCountiesReady(!err);
+      })
+      .catch(() => {
+        if (active) setCountiesReady(false);
+      });
+    return () => { active = false; };
+  }, [mode]);
 
   useEffect(() => {
     let active = true;
@@ -98,6 +122,7 @@ export default function WaitlistForm({ mode, waitlistId }: WaitlistFormProps) {
         const row = data as WaitlistRow;
         loaded.current = { status: row.status, lastChecked: row.last_checked ?? null };
         lastCheckedTouched.current = false;
+        setCountiesReady(Array.isArray(row.served_counties));
         setDraft({
           housing_authority: row.housing_authority,
           program_name: row.program_name ?? '',
@@ -114,6 +139,7 @@ export default function WaitlistForm({ mode, waitlistId }: WaitlistFormProps) {
           published: row.published,
           waitlist_type: row.waitlist_type ?? 'other',
           affordable_property_id: row.affordable_property_id ?? null,
+          served_counties: row.served_counties ?? [],
         });
       } catch (err) {
         if (active) setError(err instanceof Error ? err.message : 'Failed to load');
@@ -147,6 +173,8 @@ export default function WaitlistForm({ mode, waitlistId }: WaitlistFormProps) {
   }
 
   const selectedState: SupportedState = isSupportedState(draft.state) ? draft.state : 'OR';
+  const servedCounties = draft.served_counties ?? [];
+  const unknownCounties = unknownServedCounties(servedCounties, selectedState);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -154,7 +182,7 @@ export default function WaitlistForm({ mode, waitlistId }: WaitlistFormProps) {
     setSaving(true);
     try {
       const client = await requireSupabase();
-      const payload = sanitize(draft);
+      const payload = sanitize(draft, selectedState, countiesReady === true);
       if (mode === 'new') {
         const insertPayload = { ...payload, id: slugify(payload.housing_authority, payload.program_name) };
         const { data, error: err } = await client
@@ -298,13 +326,59 @@ export default function WaitlistForm({ mode, waitlistId }: WaitlistFormProps) {
             <Field label="State">
               <Select value={selectedState} onChange={(e) => {
                 const next = e.target.value as SupportedState;
-                update('state', next);
-                if (!COUNTIES_BY_STATE[next].includes(draft.county)) update('county', COUNTIES_BY_STATE[next][0]);
+                const county = COUNTIES_BY_STATE[next].includes(draft.county) ? draft.county : COUNTIES_BY_STATE[next][0];
+                // Other counties belong to the list's own state, so a new state keeps only its own.
+                setDraft((prev) => ({
+                  ...prev,
+                  state: next,
+                  county,
+                  served_counties: cleanServedCounties(prev.served_counties, next, county),
+                }));
               }}>
                 {SUPPORTED_STATES.map((state) => <option key={state} value={state}>{state}</option>)}
               </Select>
             </Field>
           </div>
+          {countiesReady === false && (
+            <p className="text-xs text-on-surface-variant">
+              Other counties served: this field is not ready yet. The database needs migration 0034 first.
+              You can still save this waitlist.
+            </p>
+          )}
+          {countiesReady && (
+            <fieldset>
+              <legend className="text-sm font-medium text-on-surface">Other counties served</legend>
+              <p className="mt-0.5 text-xs text-on-surface-variant">
+                Choose every other county that this same list serves. Choose a county only when the
+                provider's own page names it. Choose none when the list serves only {draft.county} County.
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {otherCountyChoices(selectedState, draft.county).map((county) => {
+                  const checked = servedCounties.includes(county);
+                  return (
+                    <label
+                      key={county}
+                      className={`cursor-pointer rounded-full border px-3 py-1.5 text-sm ${checked ? 'border-primary bg-primary/10 font-semibold text-primary' : 'border-surface-container-highest text-on-surface-variant'}`}
+                    >
+                      <input
+                        type="checkbox"
+                        className="sr-only"
+                        checked={checked}
+                        onChange={() => update('served_counties', toggleServedCounty(servedCounties, county))}
+                      />
+                      {county}
+                    </label>
+                  );
+                })}
+              </div>
+              {unknownCounties.length > 0 && (
+                <p role="alert" className="mt-2 text-xs text-error">
+                  Saved now, but not a county of {STATE_NAMES[selectedState]}: {unknownCounties.join(', ')}.
+                  Saving this form removes {unknownCounties.length === 1 ? 'it' : 'them'}.
+                </p>
+              )}
+            </fieldset>
+          )}
         </Section>
 
         <Section title="Status & links">
@@ -423,9 +497,21 @@ function emptyToNull(value: string | null | undefined): string | null {
   return trimmed === '' ? null : trimmed;
 }
 
-function sanitize(draft: WaitlistDraft): WaitlistDraft {
+/**
+ * The row to save. served_counties is sent only when the database has the
+ * column (migration 0034); a save that names a missing column would fail.
+ */
+function sanitize(
+  draft: WaitlistDraft,
+  state: SupportedState,
+  withServedCounties: boolean,
+): WaitlistDraft {
+  const { served_counties: servedCounties, ...rest } = draft;
   return {
-    ...draft,
+    ...rest,
+    ...(withServedCounties
+      ? { served_counties: cleanServedCounties(servedCounties, state, draft.county) }
+      : {}),
     housing_authority: draft.housing_authority.trim(),
     program_name: emptyToNull(draft.program_name),
     city: emptyToNull(draft.city),

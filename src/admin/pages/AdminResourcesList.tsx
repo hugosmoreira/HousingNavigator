@@ -75,6 +75,7 @@ export default function AdminResourcesList() {
       });
       return (
         r.name.toLowerCase().includes(q) ||
+        categoryLabel(r.category).toLowerCase().includes(q) ||
         serviceAreaSummary(areas).toLowerCase().includes(q) ||
         areas.some(
           (area) =>
@@ -117,7 +118,7 @@ export default function AdminResourcesList() {
           <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant" />
           <input
             type="search"
-            placeholder="Filter by name, city, county"
+            placeholder="Filter by name, category, city, county"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             className="w-full rounded-full border border-surface-container-highest bg-surface-container-lowest pl-9 pr-4 py-2 text-sm focus:border-primary focus:ring-2 focus:ring-primary/20 outline-none"

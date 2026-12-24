@@ -11,11 +11,13 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import OldDateBadge from './OldDateBadge';
 import {
   AFFORDABLE_PROPERTY_TYPE_LABELS,
   BEDROOM_LABELS,
 } from '../data/affordableHousing';
 import { affordablePropertyPath } from '../lib/entityRoutes';
+import { propertyCheckedDate } from '../lib/listingAge';
 import type { AffordableProperty, WaitlistStatus } from '../types';
 
 const STATUS: Record<WaitlistStatus, { label: string; className: string; Icon: LucideIcon }> = {
@@ -93,7 +95,10 @@ export default function AffordablePropertyCard({ property }: { property: Afforda
         </div>
         <div className="flex items-start gap-2 text-on-surface-variant">
           <Clock className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-          <span>{checked ? `Checked ${checked}` : 'Verification pending'}</span>
+          <span className="flex flex-col items-start gap-1">
+            {checked ? `Checked ${checked}` : 'Verification pending'}
+            <OldDateBadge {...propertyCheckedDate(property)} />
+          </span>
         </div>
       </dl>
 

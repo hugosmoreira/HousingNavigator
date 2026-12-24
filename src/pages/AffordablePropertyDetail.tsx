@@ -29,6 +29,7 @@ import {
 } from '../data/affordableHousing';
 import { useAffordableProperties } from '../hooks/useAffordableProperties';
 import { PROPERTY_LISTINGS, useListingLookup } from '../hooks/useListingLookup';
+import OldDateBadge from '../components/OldDateBadge';
 import RouteLoading from '../components/RouteLoading';
 import { useWaitlists } from '../hooks/useWaitlists';
 import {
@@ -182,6 +183,7 @@ export default function AffordablePropertyDetail() {
             <div className={`mt-5 rounded-xl px-4 py-3 ${status.className}`}>
               <p className="flex items-center gap-2 text-sm font-bold"><StatusIcon className="h-4 w-4" /> {status.label}</p>
               {checked && <p className="mt-1 text-xs">Status checked {checked}</p>}
+              <OldDateBadge kind="waitlist" date={property.waitlist_last_checked} className="mt-2" />
             </div>
           )}
 
@@ -189,7 +191,7 @@ export default function AffordablePropertyDetail() {
             {property.phone && <PhoneLink phone={property.phone} className="flex items-start gap-3 font-semibold text-primary hover:text-primary-dim"><Phone className="mt-0.5 h-4 w-4" /> {property.phone}</PhoneLink>}
             {mapUrl && <a href={mapUrl} target="_blank" rel="noreferrer noopener" className="flex items-start gap-3 text-on-surface-variant hover:text-primary"><MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" /> {address}</a>}
             {(property.management_company || property.owner_organization) && <p className="flex items-start gap-3 text-on-surface-variant"><Building2 className="mt-0.5 h-4 w-4 shrink-0 text-primary" /> Managed by {property.management_company || property.owner_organization}</p>}
-            <p className="flex items-start gap-3 text-on-surface-variant"><CalendarCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" /> {verified ? `Property verified ${verified}` : 'Verification pending'}</p>
+            <p className="flex items-start gap-3 text-on-surface-variant"><CalendarCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" /> <span className="flex flex-col items-start gap-1">{verified ? `Property verified ${verified}` : 'Verification pending'}<OldDateBadge kind="property" date={property.last_verified} /></span></p>
           </div>
 
           {(onMapPath || directionsUrl || streetView) && (
