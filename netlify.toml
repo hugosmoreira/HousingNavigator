@@ -96,7 +96,7 @@
 
 [[redirects]]
   from = "/map"
-  to = "/spa.html"
+  to = "/spa-map.html"
   status = 200
 
 # Admin routes. Dynamic edit routes use one-segment placeholders so arbitrary
@@ -179,6 +179,26 @@
 [[redirects]]
   from = "/admin/users"
   to = "/spa.html"
+  status = 200
+
+# Listings published after the last build have no prerendered page yet. Serve
+# the listing shell (scripts/routeShells.ts) so the app can load them from live
+# data; a slug that does not exist ends in the app's noindex not-found view
+# with HTTP 200. Prerendered listings shadow these rules because they are not
+# forced. One-segment placeholders keep deeper unknown paths on the real 404.
+[[redirects]]
+  from = "/resources/:slug"
+  to = "/spa-listing.html"
+  status = 200
+
+[[redirects]]
+  from = "/waitlist/:slug"
+  to = "/spa-listing.html"
+  status = 200
+
+[[redirects]]
+  from = "/affordable-housing/:slug"
+  to = "/spa-listing.html"
   status = 200
 
 # Security headers for every response.

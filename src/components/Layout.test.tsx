@@ -43,7 +43,7 @@ describe('top navigation', () => {
       ['/resources/', 'Find resources'],
       ['/waitlist/', 'Waitlists'],
       ['/affordable-housing/', 'Affordable housing'],
-      ['/map/', 'Map'],
+      ['/map/', 'Portland map'],
       ['/signup', 'Get alerts'],
     ]);
   });

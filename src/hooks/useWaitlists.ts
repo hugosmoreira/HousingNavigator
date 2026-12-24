@@ -1,41 +1,16 @@
-import { useEffect, useState } from 'react';
-import { dataService } from '../services/data';
+import { liveData } from '../services/data/liveData';
 import { STATIC_WAITLISTS } from '../services/data/staticDataService';
-import { scheduleIdleWork } from '../lib/scheduleIdleWork';
 import type { WaitlistEntry } from '../types';
+import { useLiveList } from './useLiveList';
 
 interface WaitlistsState {
   waitlists: WaitlistEntry[];
   loading: boolean;
   error: Error | null;
+  settled: boolean;
 }
 
 export function useWaitlists(): WaitlistsState {
-  const [state, setState] = useState<WaitlistsState>({
-    waitlists: STATIC_WAITLISTS,
-    loading: false,
-    error: null,
-  });
-
-  useEffect(() => {
-    let cancelled = false;
-    const cancelIdleWork = scheduleIdleWork(() => {
-      dataService
-        .getWaitlists()
-        .then((waitlists) => {
-          if (!cancelled) setState({ waitlists, loading: false, error: null });
-        })
-        .catch((error: Error) => {
-          if (!cancelled) {
-            setState((current) => ({ ...current, loading: false, error }));
-          }
-        });
-    });
-    return () => {
-      cancelled = true;
-      cancelIdleWork();
-    };
-  }, []);
-
-  return state;
+  const { items, ...state } = useLiveList(liveData.waitlists, STATIC_WAITLISTS);
+  return { waitlists: items, ...state };
 }

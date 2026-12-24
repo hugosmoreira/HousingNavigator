@@ -3,6 +3,7 @@ import {createRoot, hydrateRoot} from 'react-dom/client';
 import {BrowserRouter} from 'react-router-dom';
 import App from './App.tsx';
 import AnalyticsPageView from './components/AnalyticsPageView.tsx';
+import RouteChangeHandler from './components/RouteChangeHandler.tsx';
 import {setupGlobalErrorMonitoring} from './lib/analytics.ts';
 import './index.css';
 
@@ -13,6 +14,7 @@ const application = (
   <StrictMode>
     <BrowserRouter>
       <AnalyticsPageView />
+      <RouteChangeHandler />
       <App />
     </BrowserRouter>
   </StrictMode>

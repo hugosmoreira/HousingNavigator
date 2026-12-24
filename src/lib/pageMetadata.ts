@@ -11,6 +11,7 @@ import {
   resourcePath,
   waitlistPath,
 } from './entityRoutes';
+import { liveListingMetadata } from './liveListingMetadata';
 import type { AffordableProperty, Program, WaitlistEntry } from '../types';
 import { SITE_URL } from './siteUrl';
 
@@ -216,7 +217,7 @@ export function resolvePageMetadata(pathname: string): ResolvedPageMetadata {
   const path = normalizePagePath(pathname);
   const metadata =
     INDEXABLE_PAGE_METADATA[path] ??
-    resolveDetailMetadata(path) ??
+    liveListingMetadata(path, resolveDetailMetadata(path)) ??
     PRIVATE_PAGE_METADATA[path] ??
     NOT_FOUND_METADATA;
 

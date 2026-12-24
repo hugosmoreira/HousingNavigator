@@ -69,7 +69,7 @@ export default function Layout() {
     { name: 'Find resources', path: '/resources/' },
     { name: 'Waitlists', path: '/waitlist/' },
     { name: 'Affordable housing', path: '/affordable-housing/' },
-    { name: 'Map', path: '/map/' },
+    { name: 'Portland map', path: '/map/' },
   ];
 
   // The map fills the viewport under the nav bar, so it has no footer and the
