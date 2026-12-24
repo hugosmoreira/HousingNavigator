@@ -88,6 +88,27 @@ describe('scheduled resource source checks (Edge Function)', () => {
     const response = await harness.handler(post({ authorization: 'Bearer user-token' }, { resource_id: IDS[0] }));
     expect(response.status).toBe(403);
   });
+
+  it('runs the schedule on the cron secret alone, without a person signed in', async () => {
+    const harness = setup([]);
+    const response = await harness.handler(post({ 'x-internal-secret': SECRET }));
+    expect(response.status).toBe(200);
+    expect(harness.database.client.auth.getUser).not.toHaveBeenCalled();
+    expect(harness.database.client.auth.getClaims).not.toHaveBeenCalled();
+  });
+
+  it('refuses a password-only admin session, with or without a wrong cron secret', async () => {
+    for (const extra of [{}, { 'x-internal-secret': 'wrong-secret' }]) {
+      const harness = setup(IDS, { admin: true });
+      harness.database.client.auth.getClaims.mockResolvedValue({
+        data: { claims: { sub: 'admin-1', aal: 'aal1' } }, error: null,
+      });
+      const response = await harness.handler(post({ authorization: 'Bearer admin-token', ...extra }, { resource_id: IDS[0] }));
+      expect(response.status).toBe(403);
+      expect(harness.database.client.rpc).not.toHaveBeenCalled();
+      expect(harness.database.queries).toEqual([]);
+    }
+  });
 });
 
 describe('scheduled resource source checks (migration 0031)', () => {
