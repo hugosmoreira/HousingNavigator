@@ -91,6 +91,7 @@ await pages.exec(`
     id text primary key, housing_authority text not null, status text not null default 'unknown',
     last_checked date, internal_notes text, auto_check_enabled boolean not null default true,
     check_failures integer not null default 0, last_auto_check_at timestamptz,
+    check_page_hash text, check_model_read_at timestamptz,
     published boolean not null default false,
     created_at timestamptz not null default now(), updated_at timestamptz not null default now());
   grant select, insert, update, delete on public.resources, public.affordable_properties, public.waitlists to authenticated;
@@ -149,7 +150,8 @@ await test('0033: drafts and internal fields do not mark the public pages', asyn
     update resources set name=name where name='Live';
     update affordable_properties set internal_notes='staff', updated_at=now();
     update waitlists set internal_notes='staff', check_failures=check_failures+1, last_auto_check_at=now(),
-      auto_check_enabled=false, last_checked=current_date, updated_at=now();
+      auto_check_enabled=false, last_checked=current_date, updated_at=now(),
+      check_page_hash='abc', check_model_read_at=now();
     delete from resources where name='Draft edited';
   `);
   assert.equal(await waiting(), 0);

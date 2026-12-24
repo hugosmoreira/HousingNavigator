@@ -122,10 +122,13 @@ create trigger mark_public_pages_changed
   for each row execute function public.mark_public_pages_changed('internal_notes,created_at,updated_at');
 
 drop trigger if exists mark_public_pages_changed on public.waitlists;
+-- The last four names are the checker's page memory (migration 0032). A name
+-- that does not exist yet is simply ignored. Trigger arguments must be one
+-- plain string.
 create trigger mark_public_pages_changed
   after insert or update or delete on public.waitlists
   for each row execute function public.mark_public_pages_changed(
-    'internal_notes,created_at,updated_at,auto_check_enabled,check_failures,last_auto_check_at,last_checked');
+    'internal_notes,created_at,updated_at,auto_check_enabled,check_failures,last_auto_check_at,last_checked,check_page_hash,check_page_status,check_page_evidence,check_model_read_at');
 
 -- 5. Internal helpers. Not executable by any client role.
 
