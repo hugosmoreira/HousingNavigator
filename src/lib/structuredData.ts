@@ -49,6 +49,8 @@ const HOUSEHOLD_LABELS: Record<Program['who_it_helps'][number], string> = {
   senior: 'Seniors',
   veteran: 'Veterans',
   disability: 'People with disabilities',
+  youth: 'Youth and young adults',
+  tribal: 'Native and tribal communities',
 };
 
 function pageId(canonicalUrl: string): string {

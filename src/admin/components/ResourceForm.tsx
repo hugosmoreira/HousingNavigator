@@ -11,6 +11,7 @@ import { Field, Select, TextArea, TextInput, Toggle } from './FormField';
 import ServiceAreaPicker from './ServiceAreaPicker';
 import { refreshAfterResourceSave } from '../publicPagesStore';
 import ResourcePreview from './ResourcePreview';
+import { RESOURCE_HOUSEHOLDS } from '../../utils/resourceDirectoryState';
 
 const APPLICATION_METHODS: Array<{ value: ApplicationMethod; label: string }> = [
   { value: 'walk_in', label: 'Walk-in' },
@@ -308,6 +309,28 @@ export default function ResourceForm({ mode, resourceId }: ResourceFormProps) {
                       : (draft.service_tags ?? []).filter((value) => value !== tag))}
                   />
                   {RESOURCE_SERVICE_LABELS[tag]}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <fieldset className="space-y-2">
+            <legend className="text-sm font-semibold">Who it serves</legend>
+            <p className="text-xs text-on-surface-variant">
+              Used by the “Who it’s for” filter. Leave all empty when anyone can use the program.
+              For a program made for one group, tick the group and leave Single adults empty: the
+              card then shows a tag such as “For veterans”. Youth and Native and tribal always show a tag.
+            </p>
+            <div className="flex flex-wrap gap-4">
+              {RESOURCE_HOUSEHOLDS.map(({ value, label }) => (
+                <label key={value} className="inline-flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={draft.who_it_helps.includes(value)}
+                    onChange={(event) => update('who_it_helps', event.target.checked
+                      ? [...draft.who_it_helps, value]
+                      : draft.who_it_helps.filter((item) => item !== value))}
+                  />
+                  {label}
                 </label>
               ))}
             </div>

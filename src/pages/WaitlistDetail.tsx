@@ -13,6 +13,7 @@ import {
 import { Link, useParams } from 'react-router-dom';
 import { useWaitlists } from '../hooks/useWaitlists';
 import { useListingLookup, WAITLIST_LISTINGS } from '../hooks/useListingLookup';
+import OldDateBadge from '../components/OldDateBadge';
 import RouteLoading from '../components/RouteLoading';
 import { useAffordableProperties } from '../hooks/useAffordableProperties';
 import { WAITLIST_TYPE_LABELS } from '../data/affordableHousing';
@@ -149,6 +150,7 @@ export default function WaitlistDetail() {
             <CalendarCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
             {checked ? `Checked ${checked}` : 'Verification date pending'}
           </p>
+          <OldDateBadge kind="waitlist" date={waitlist.last_checked} className="ml-7 mt-2" />
 
           <section
             aria-labelledby="waitlist-verification-heading"

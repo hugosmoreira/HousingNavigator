@@ -18,10 +18,12 @@ export interface DirectoryState {
 
 // One public need maps to the existing category OR service-tag model. Switching
 // needs cannot leave an invisible category/tag intersection behind.
+// Order: "First call" and the three crisis categories, then the move-in
+// services, then the other categories, then the other services.
 export const RESOURCE_NEEDS: Array<{ value: ResourceNeed; label: string }> = [
-  ...DIRECTORY_CATEGORIES.slice(0, 3).map(value => ({ value: `category:${value}` as ResourceNeed, label: DIRECTORY_CATEGORY_LABELS[value] })),
+  ...DIRECTORY_CATEGORIES.slice(0, 4).map(value => ({ value: `category:${value}` as ResourceNeed, label: DIRECTORY_CATEGORY_LABELS[value] })),
   ...(['moving_help', 'move_in_costs', 'furniture', 'utility_help'] as const).map(value => ({ value: `service:${value}` as ResourceNeed, label: RESOURCE_SERVICE_LABELS[value] })),
-  ...DIRECTORY_CATEGORIES.slice(3).map(value => ({ value: `category:${value}` as ResourceNeed, label: DIRECTORY_CATEGORY_LABELS[value] })),
+  ...DIRECTORY_CATEGORIES.slice(4).map(value => ({ value: `category:${value}` as ResourceNeed, label: DIRECTORY_CATEGORY_LABELS[value] })),
   ...RESOURCE_SERVICE_TAGS.filter(value => !['moving_help', 'move_in_costs', 'furniture', 'utility_help'].includes(value))
     .map(value => ({ value: `service:${value}` as ResourceNeed, label: RESOURCE_SERVICE_LABELS[value] })),
 ];
@@ -32,6 +34,8 @@ export const RESOURCE_HOUSEHOLDS: Array<{ value: HouseholdType; label: string }>
   { value: 'senior', label: 'Older adults' },
   { value: 'disability', label: 'People with disabilities' },
   { value: 'veteran', label: 'Veterans' },
+  { value: 'youth', label: 'Youth and young adults' },
+  { value: 'tribal', label: 'Native and tribal communities' },
 ];
 
 export function areaValue(area: ServiceArea | null | undefined): string {

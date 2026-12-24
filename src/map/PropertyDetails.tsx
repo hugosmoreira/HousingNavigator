@@ -17,7 +17,9 @@ import {
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { AFFORDABLE_PROPERTY_TYPE_LABELS, BEDROOM_LABELS } from '../data/affordableHousing';
+import OldDateBadge from '../components/OldDateBadge';
 import { affordablePropertyPath } from '../lib/entityRoutes';
+import { propertyCheckedDate } from '../lib/listingAge';
 import { streetViewUrl, transitDirectionsUrl } from '../lib/mapLinks';
 import { phoneHref } from '../lib/phoneLinks';
 import { OUTSIDE_NEIGHBORHOODS, type MapItem } from './mapData';
@@ -155,6 +157,7 @@ export default function PropertyDetails({
             {formatDate(property.waitlist_last_checked || property.last_verified)
               ? `Checked ${formatDate(property.waitlist_last_checked || property.last_verified)}`
               : 'Verification pending'}
+            {' '}<OldDateBadge {...propertyCheckedDate(property)} />
           </Fact>
         )}
       </div>

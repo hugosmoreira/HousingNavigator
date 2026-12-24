@@ -98,6 +98,54 @@ describe('resource-first directory rendering', () => {
     expect(titles(html)).toHaveLength(4);
     expect(html).not.toContain('network unavailable');
   });
+  it('offers the new categories and groups, and tags a listing made for one group', () => {
+    data.programs = [
+      { ...base, id: 'vet-rent', program_name: 'Veteran rent program', directory_category: 'rent_assistance', who_it_helps: ['veteran'] },
+      { ...base, id: 'general-rent', program_name: 'General rent program', directory_category: 'rent_assistance', priority_score: 9,
+        who_it_helps: ['single_adult', 'family', 'senior', 'veteran', 'disability'] },
+      { ...base, id: 'line', program_name: 'County housing line', directory_category: 'coordinated_entry', who_it_helps: ['single_adult', 'family'] },
+      { ...base, id: 'tribal', program_name: 'Tribal housing office', directory_category: 'housing_authority', who_it_helps: ['single_adult', 'family', 'tribal'] },
+    ];
+    const html = render();
+    for (const option of ['First call', 'Housing authority']) {
+      expect(html).toContain('>' + option + '</option>');
+    }
+    // A need with no listing stays out of the menu, unless a link selects it.
+    for (const option of ['Street outreach', 'Case management and navigation', 'Legal aid']) {
+      expect(html).not.toContain('>' + option + '</option>');
+    }
+    expect(render('/resources/?need=category:case_management')).toContain('>Case management and navigation</option>');
+    expect(html.indexOf('>First call</option>')).toBeLessThan(html.indexOf('>Rent assistance</option>'));
+    expect(html).toContain('For veterans');
+    expect(html).toContain('For Native and tribal communities');
+    expect(html.match(/For veterans/g)).toHaveLength(1); // not on the general listing
+    expect(titles(render('/resources/?need=category:coordinated_entry'))).toEqual(['County housing line']);
+    expect(titles(render('/resources/?need=category:housing_authority&household=tribal'))).toEqual(['Tribal housing office']);
+    const open = render('/resources/?household=youth');
+    expect(open).toContain('Who it&#x27;s for: Youth and young adults');
+    expect(titles(open)).toEqual([]);
+  });
+  it('lists the programs made for the chosen group before the general ones', () => {
+    data.programs = [
+      { ...base, id: 'general', program_name: 'General rent program', directory_category: 'rent_assistance', priority_score: 9,
+        who_it_helps: ['single_adult', 'family', 'senior', 'veteran', 'disability'] },
+      { ...base, id: 'vet', program_name: 'Veteran rent program', directory_category: 'rent_assistance', priority_score: 1, who_it_helps: ['veteran'] },
+      { ...base, id: 'senior', program_name: 'Older adult help', who_it_helps: ['senior'] },
+    ];
+    expect(titles(render('/resources/'))).toEqual(['General rent program', 'Older adult help', 'Veteran rent program']);
+    expect(titles(render('/resources/?household=veteran'))).toEqual(['Veteran rent program', 'General rent program']);
+    expect(titles(render('/resources/?household=veteran&need=category:rent_assistance'))).toEqual(['Veteran rent program', 'General rent program']);
+    expect(titles(render('/resources/?household=veteran&sort=alpha'))).toEqual(['General rent program', 'Veteran rent program']);
+  });
+  it('adds a calm note to a card whose date is old, in the server HTML', () => {
+    data.programs = [
+      { ...base, id: 'old', program_name: 'Old listing', last_verified: '2020-01-15' },
+      { ...base, id: 'new', program_name: 'New listing', last_verified: '2999-01-01' },
+    ];
+    const html = render();
+    expect(html.match(/Checked over 90 days ago\. Call to confirm\./g)).toHaveLength(1);
+    expect(html).toContain('Last verified Jan 15, 2020'); // the existing label stays as it is
+  });
   it('keeps a selected household visible even with its selector collapsed', () => {
     const html = render('/resources/?household=family');
     expect(html).toContain('Families');
