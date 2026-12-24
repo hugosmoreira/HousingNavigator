@@ -4,6 +4,8 @@ import { readAllPages } from '../../lib/readAllPages';
 import { requireSupabase } from '../../lib/supabaseClient';
 import { WAITLIST_STATUS_LABEL } from '../notifyWaitlistAlert';
 import { loadAutomationHealth } from '../automationHealth';
+import HandCheckList from '../components/HandCheckList';
+import { checkReasonLabel } from '../../../supabase/functions/_shared/checkFailureReasons.ts';
 import type { WaitlistStatus } from '../../types';
 
 /**
@@ -160,7 +162,22 @@ export default function AdminReviewQueue() {
         body: {},
       });
       if (fnErr) throw fnErr;
-      const d = (data ?? {}) as { checked?: number; suggested?: number; message?: string };
+      const d = (data ?? {}) as {
+        checked?: number;
+        suggested?: number;
+        message?: string;
+        service_problem?: number;
+        service_reason?: string | null;
+      };
+      if (d.service_problem) {
+        // Our AI service failed (migration 0032). The run stopped. No waitlist was marked as failed.
+        await load();
+        // After load(), because load() clears the error line.
+        setError(
+          `The checker stopped. ${checkReasonLabel(d.service_reason)} This is a problem with our AI service, not with the pages.`,
+        );
+        return;
+      }
       setNotice(
         d.checked
           ? `Checked ${d.checked} waitlist${d.checked === 1 ? '' : 's'} — ${d.suggested ?? 0} new suggestion${(d.suggested ?? 0) === 1 ? '' : 's'}.`
@@ -346,6 +363,7 @@ export default function AdminReviewQueue() {
             ))}
           </ul>
         )}
+        <HandCheckList kind="waitlist" onChanged={load} />
       </section>
     </div>
   );
