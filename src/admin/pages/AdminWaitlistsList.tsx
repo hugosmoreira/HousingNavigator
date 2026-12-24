@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Database, Plus, Search } from 'lucide-react';
 import { WAITLIST_TYPE_LABELS } from '../../data/affordableHousing';
 import type { WaitlistRow } from '../../services/data/dbTypes';
+import { waitlistCounties } from '../../utils/waitlistCounties';
 import { usePagedAdminRows } from '../usePagedAdminRows';
 import {
   BUNDLED_WAITLIST_COUNT,
@@ -34,6 +35,11 @@ const STATUS_PRESENTATION: Record<
     dot: 'bg-yellow-500',
   },
 };
+
+/** The row's counties in the shape waitlistCounties() reads. The column is missing before migration 0034. */
+function rowCounties(row: WaitlistRow) {
+  return { county: row.county, served_counties: row.served_counties ?? undefined };
+}
 
 export default function AdminWaitlistsList() {
   const {
@@ -79,7 +85,8 @@ export default function AdminWaitlistsList() {
       (r) =>
         r.housing_authority.toLowerCase().includes(q) ||
         (r.program_name ?? '').toLowerCase().includes(q) ||
-        r.county.toLowerCase().includes(q),
+        // The main county and the other counties the list serves.
+        waitlistCounties(rowCounties(r)).some((county) => county.toLowerCase().includes(q)),
     );
   }, [rows, query]);
 
@@ -200,6 +207,7 @@ export default function AdminWaitlistsList() {
               filtered.map((row) => {
                 const status = STATUS_PRESENTATION[row.status] ?? STATUS_PRESENTATION.unknown;
                 const sharesAuthority = duplicateAuthorities.has(row.housing_authority);
+                const otherCounties = waitlistCounties(rowCounties(row)).slice(1);
                 return (
                   <tr key={row.id}>
                     <td className="px-4 py-3 text-on-surface">
@@ -224,7 +232,12 @@ export default function AdminWaitlistsList() {
                         )
                       )}
                     </td>
-                    <td className="px-4 py-3 text-on-surface-variant">{row.county}</td>
+                    <td className="px-4 py-3 text-on-surface-variant">
+                      {row.county}
+                      {otherCounties.length > 0 && (
+                        <div className="mt-0.5 text-xs">Also serves: {otherCounties.join(', ')}</div>
+                      )}
+                    </td>
                     <td className="px-4 py-3 text-on-surface-variant">
                       {row.waitlist_type ? WAITLIST_TYPE_LABELS[row.waitlist_type] : 'Other waitlist'}
                     </td>
