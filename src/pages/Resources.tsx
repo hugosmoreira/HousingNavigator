@@ -9,6 +9,7 @@ import ResourceLocationNotice from '../components/ResourceLocationNotice';
 import ShowMore from '../components/ShowMore';
 import { findLocalLandingPage } from '../data/localLandingPages';
 import { availableCounties, STATE_NAMES, SUPPORTED_STATES, serviceAreaSummary } from '../data/serviceAreas';
+import { madeForHousehold } from '../data/resourceGroups';
 import { matchesResourceFilters } from '../utils/resourceFilters';
 import { searchPrograms } from '../utils/resourceSearch';
 import { resourceSearchContext } from '../utils/resourceSearchLocation';
@@ -58,7 +59,9 @@ export default function Resources() {
       matchesResourceFilters(program, { ...taxonomy, household, state: 'All', county: 'All' }));
     if (sort === 'alpha') ranked.sort((a, b) => a.program.program_name.localeCompare(b.program.program_name));
     else if (sort === 'recent') ranked.sort((a, b) => (b.program.last_verified || '').localeCompare(a.program.last_verified || ''));
+    // Listings made for the chosen group come before the general ones.
     else if (ranked.every(item => item.score === 0)) ranked.sort((a, b) =>
+      Number(madeForHousehold(b.program, household)) - Number(madeForHousehold(a.program, household)) ||
       b.program.priority_score - a.program.priority_score || a.program.program_name.localeCompare(b.program.program_name));
     return ranked;
   }, [programs, query, need, area?.state, area?.county, area === undefined, household, sort, needsChoice]);

@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   buildResourceCurationPlan,
+  CURATION_HOUSEHOLD_TYPES,
   resourceHtmlToText,
   resourceNeedsCuration,
   resourceSourceUrl,
@@ -173,6 +175,29 @@ describe('resource curation safety contract', () => {
     );
     expect(plan.patch).not.toHaveProperty('description');
     expect(plan.patch.who_it_helps).toEqual(['family']);
+  });
+
+  it('accepts the youth and tribal groups when the page supports them', () => {
+    const plan = buildResourceCurationPlan(
+      resource(),
+      extraction({
+        who_it_helps: {
+          value: ['youth', 'tribal', 'student'],
+          evidence: 'Housing is available for individuals, families, seniors, and people with disabilities.',
+        },
+      }),
+      pageText,
+      'https://agency.example/housing',
+      '2026-08-10',
+    );
+    expect(plan.patch.who_it_helps).toEqual(['youth', 'tribal']);
+  });
+
+  it('asks the extractor for the same groups that the plan accepts', () => {
+    const source = readFileSync(new URL('../../supabase/functions/curate-resources/index.ts', import.meta.url), 'utf8');
+    const list = /enum: \[('single_adult'[^\]]*)\]/.exec(source)?.[1] ?? '';
+    expect(list.split(',').map((value) => value.trim().replace(/'/g, ''))).toEqual([...CURATION_HOUSEHOLD_TYPES]);
+    expect([...CURATION_HOUSEHOLD_TYPES]).toEqual(['single_adult', 'family', 'senior', 'veteran', 'disability', 'youth', 'tribal']);
   });
 
   it('does not report a same-day verification date as another update', () => {

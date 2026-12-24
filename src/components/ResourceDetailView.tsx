@@ -8,11 +8,13 @@ import {
   Users,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import OldDateBadge from './OldDateBadge';
 import PhoneLink from './PhoneLink';
 import ReportListingLink from './ReportListingLink';
 import { resourcePath } from '../lib/entityRoutes';
 import { formatProviderLocation } from '../lib/providerLocation';
 import { resourceServiceLabels } from '../data/resourceServiceTags';
+import { RESOURCE_GROUP_LABELS, resourceGroups } from '../data/resourceGroups';
 import {
   DIRECTORY_CATEGORY_LABELS,
   legacyToDirectoryCategory,
@@ -34,6 +36,8 @@ const HOUSEHOLD_LABEL: Record<Program['who_it_helps'][number], string> = {
   senior: 'Seniors',
   veteran: 'Veterans',
   disability: 'People with disabilities',
+  youth: 'Youth and young adults',
+  tribal: 'Native and tribal communities',
 };
 
 function formatDate(iso: string): string | null {
@@ -106,6 +110,11 @@ export default function ResourceDetailView({ program, error, onBack, returnTo }:
             <span className="rounded-full border border-surface-container-highest px-3 py-1 text-xs font-medium text-on-surface-variant">
               {areaSummary}
             </span>
+            {resourceGroups(program).map((group) => (
+              <span key={group} className="rounded-full border border-primary/30 px-3 py-1 text-xs font-semibold text-primary">
+                {RESOURCE_GROUP_LABELS[group]}
+              </span>
+            ))}
           </div>
           <h1 className="max-w-4xl text-3xl font-headline font-bold tracking-tight text-on-surface lg:text-5xl">
             {program.program_name}
@@ -145,7 +154,7 @@ export default function ResourceDetailView({ program, error, onBack, returnTo }:
               {location && <Detail label="Provider location" value={location} />}
               <Detail
                 label="People served"
-                value={program.who_it_helps.map((group) => HOUSEHOLD_LABEL[group]).join(', ')}
+                value={program.who_it_helps.map((group) => HOUSEHOLD_LABEL[group]).filter(Boolean).join(', ')}
               />
             </dl>
           </section>
@@ -181,7 +190,10 @@ export default function ResourceDetailView({ program, error, onBack, returnTo }:
             )}
             <p className="flex items-start gap-3 text-on-surface-variant">
               <CalendarCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
-              {verified ? `Last verified ${verified}` : 'Verification date pending'}
+              <span className="flex flex-col items-start gap-1">
+                {verified ? `Last verified ${verified}` : 'Verification date pending'}
+                <OldDateBadge kind="resource" date={program.last_verified} />
+              </span>
             </p>
           </div>
 

@@ -4,6 +4,8 @@ export const CURATION_HOUSEHOLD_TYPES = [
   'senior',
   'veteran',
   'disability',
+  'youth',
+  'tribal',
 ] as const;
 
 export type CurationHouseholdType = (typeof CURATION_HOUSEHOLD_TYPES)[number];

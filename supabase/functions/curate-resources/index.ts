@@ -168,7 +168,7 @@ const EXTRACTION_SCHEMA = {
           type: ['array', 'null'],
           items: {
             type: 'string',
-            enum: ['single_adult', 'family', 'senior', 'veteran', 'disability'],
+            enum: ['single_adult', 'family', 'senior', 'veteran', 'disability', 'youth', 'tribal'],
           },
           description: 'Only household groups explicitly supported by the page; null if none are stated.',
         },

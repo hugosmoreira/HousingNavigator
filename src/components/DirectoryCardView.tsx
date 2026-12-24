@@ -1,7 +1,9 @@
 import { ArrowUpRight, Bookmark, BookmarkCheck, MapPin, Phone, ShieldCheck } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import OldDateBadge from './OldDateBadge';
 import PhoneLink from './PhoneLink';
 import { resourceServiceLabels } from '../data/resourceServiceTags';
+import { RESOURCE_GROUP_LABELS, resourceGroups } from '../data/resourceGroups';
 import {
   DIRECTORY_CATEGORY_LABELS,
   legacyToDirectoryCategory,
@@ -72,6 +74,11 @@ export default function DirectoryCardView({ program, saved = false, savingPendin
           <span className="px-2.5 py-1 rounded-full text-xs font-medium border border-surface-container-highest text-on-surface-variant">
             {areaSummary}
           </span>
+          {resourceGroups(program).map((group) => (
+            <span key={group} className="px-2.5 py-1 rounded-full text-xs font-semibold border border-primary/30 text-primary">
+              {RESOURCE_GROUP_LABELS[group]}
+            </span>
+          ))}
         </div>
         <button
           type="button"
@@ -144,8 +151,9 @@ export default function DirectoryCardView({ program, saved = false, savingPendin
       </dl>
 
       <footer className="mt-auto pt-4 border-t border-surface-container-highest/60 flex flex-wrap items-center justify-between gap-4">
-        <span className="text-xs text-on-surface-variant">
+        <span className="flex flex-col items-start gap-1 text-xs text-on-surface-variant">
           {verified ? `Last verified ${verified}` : 'Verification pending'}
+          <OldDateBadge kind="resource" date={program.last_verified} />
         </span>
         <div className="flex items-center gap-3">
           {onViewDetails ? (

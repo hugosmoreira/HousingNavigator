@@ -1,7 +1,21 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import {statSync} from 'fs';
 import path from 'path';
 import {defineConfig, loadEnv} from 'vite';
+import {siteDay} from './src/lib/listingAge';
+
+// The day the listings snapshot was written. `npm run build` rewrites the
+// snapshot first and then runs two builds (browser, then prerender). Both read
+// the same file time here, so they agree on the day even when the two builds
+// fall on each side of midnight.
+function buildDay(): string {
+  try {
+    return siteDay(statSync(path.resolve(__dirname, 'src/data/catalog.json')).mtime);
+  } catch {
+    return siteDay();
+  }
+}
 
 export default defineConfig(({mode}) => {
   const env = loadEnv(mode, '.', '');
@@ -25,6 +39,9 @@ export default defineConfig(({mode}) => {
       // Same value in the prerendered HTML and the hydrated client, so the
       // footer year never causes a hydration mismatch after New Year.
       __BUILD_YEAR__: JSON.stringify(new Date().getUTCFullYear()),
+      // The old-date badge counts from this day in the prerendered HTML and
+      // in the first browser render (src/components/OldDateBadge.tsx).
+      __BUILD_DAY__: JSON.stringify(buildDay()),
       'import.meta.env.VITE_POSTHOG_KEY': JSON.stringify(posthogKey),
       'import.meta.env.VITE_POSTHOG_HOST': JSON.stringify(posthogHost),
     },

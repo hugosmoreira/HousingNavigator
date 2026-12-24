@@ -13,6 +13,7 @@ import {
 import { Link } from 'react-router-dom';
 import { useWaitlists } from '../hooks/useWaitlists';
 import { useShowMore } from '../hooks/useShowMore';
+import OldDateBadge from '../components/OldDateBadge';
 import ShowMore from '../components/ShowMore';
 import { useUserData } from '../auth/UserDataContext';
 import { WAITLIST_TYPE_LABELS, WAITLIST_TYPES } from '../data/affordableHousing';
@@ -308,6 +309,7 @@ export default function Waitlist() {
                       Checked {lastChecked}
                     </span>
                   )}
+                  <OldDateBadge kind="waitlist" date={wl.last_checked} />
                   {wl.waitlist_type && (
                     <span className="bg-primary/5 text-primary text-xs px-2.5 py-1 rounded-full font-medium">
                       {WAITLIST_TYPE_LABELS[wl.waitlist_type]}
