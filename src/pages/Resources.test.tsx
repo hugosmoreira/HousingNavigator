@@ -107,9 +107,14 @@ describe('resource-first directory rendering', () => {
       { ...base, id: 'tribal', program_name: 'Tribal housing office', directory_category: 'housing_authority', who_it_helps: ['single_adult', 'family', 'tribal'] },
     ];
     const html = render();
-    for (const option of ['First call', 'Street outreach', 'Case management and navigation', 'Housing authority']) {
+    for (const option of ['First call', 'Housing authority']) {
       expect(html).toContain('>' + option + '</option>');
     }
+    // A need with no listing stays out of the menu, unless a link selects it.
+    for (const option of ['Street outreach', 'Case management and navigation', 'Legal aid']) {
+      expect(html).not.toContain('>' + option + '</option>');
+    }
+    expect(render('/resources/?need=category:case_management')).toContain('>Case management and navigation</option>');
     expect(html.indexOf('>First call</option>')).toBeLessThan(html.indexOf('>Rent assistance</option>'));
     expect(html).toContain('For veterans');
     expect(html).toContain('For Native and tribal communities');

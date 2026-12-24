@@ -42,6 +42,12 @@ export default function Resources() {
     return { state, counties: selected && !listed.includes(selected) ? [...listed, selected].sort((a, b) => a.localeCompare(b)) : listed };
   }), [programs, context.location?.state, context.location?.county]);
 
+  // Only needs that have at least one listing, plus the selected one. A new
+  // category stays out of the menu until a listing uses it.
+  const needOptions = useMemo(() => RESOURCE_NEEDS.filter(option => option.value === need ||
+    programs.some(program => matchesResourceFilters(program, { ...needFilters(option.value), household: null, state: 'All', county: 'All' }))),
+    [programs, need]);
+
   function update(patch: Partial<DirectoryState>, replace = false) {
     const next = { ...filters, ...patch, invalidLink: false };
     navigate(directoryUrl(next), { replace, state: { resourceQuery: next.query }, preventScrollReset: true });
@@ -98,7 +104,7 @@ export default function Resources() {
               <span className="block text-sm font-semibold mb-1.5">Help needed</span>
               <select value={need} onChange={event => update({ need: event.target.value as ResourceNeed })} className={controlClass}>
                 <option value="all">All resources</option>
-                {RESOURCE_NEEDS.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+                {needOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
               </select>
             </label>
 
