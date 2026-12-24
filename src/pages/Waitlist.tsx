@@ -12,6 +12,8 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useWaitlists } from '../hooks/useWaitlists';
+import { useShowMore } from '../hooks/useShowMore';
+import ShowMore from '../components/ShowMore';
 import { useUserData } from '../auth/UserDataContext';
 import { WAITLIST_TYPE_LABELS, WAITLIST_TYPES } from '../data/affordableHousing';
 import { waitlistPath } from '../lib/entityRoutes';
@@ -112,6 +114,10 @@ export default function Waitlist() {
       return a.agency.localeCompare(b.agency);
     });
   }, [waitlists, statusFilter, county, waitlistType]);
+
+  const { count, listRef, showMore } = useShowMore<HTMLDivElement>(
+    visible.length, `${statusFilter}|${county}|${waitlistType}`,
+  );
 
   const openCount = useMemo(
     () => waitlists.filter((wl) => wl.status === 'open').length,
@@ -255,8 +261,8 @@ export default function Waitlist() {
           </div>
         )}
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {visible.map((wl) => {
+        <div ref={listRef} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {visible.slice(0, count).map((wl) => {
             const presentation = presentationFor(wl.status);
             const StatusIcon = presentation.Icon;
             const isNotifying = isWaitlistFollowed(wl.id);
@@ -366,6 +372,7 @@ export default function Waitlist() {
             );
           })}
         </div>
+        <ShowMore shown={count} total={visible.length} onShowMore={showMore} />
       </div>
     </div>
   );
