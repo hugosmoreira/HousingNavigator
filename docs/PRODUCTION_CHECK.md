@@ -89,6 +89,12 @@ failed in plain words. While that issue is open, later failures do not open
 another one. When the check passes again, the workflow adds a comment and
 closes the issue.
 
+The issue is the only alert. It is assigned to the repository owner, so GitHub
+sends one notice when it opens and one when it closes. The workflow run itself
+stays green when the check fails. A red run would send a "run failed" email
+every 15 minutes for as long as the problem lasts. A run turns red only when
+the workflow itself breaks, for example when it cannot open the issue.
+
 Warnings do not open an issue. They appear in the workflow run summary.
 
 ## How it reads the public data
