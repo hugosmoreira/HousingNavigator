@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { levenshtein1, searchPrograms, tokenize } from './resourceSearch';
+import { STATIC_PROGRAMS } from '../services/data/staticDataService';
 import type { Program } from '../types';
 
 function program(overrides: Partial<Program>): Program {
@@ -241,8 +242,40 @@ describe('location-aware catalog regressions', () => {
     expect(searchPrograms([unknown], 'rent in Spokane')).toEqual([]);
   });
 
-  it.each(['rent in Benton County', 'rent in Spokne', 'rent in Boston'])('does not return unfiltered results while %s needs clarification', query => {
-    expect(searchPrograms(programs, query)).toEqual([]);
+  it('does not return unfiltered results while a name shared by two states needs clarification', () => {
+    expect(searchPrograms(programs, 'rent in Benton County')).toEqual([]);
+  });
+
+  it.each(['rent in Spokne', 'rent in Boston', 'rent near me', 'rent help in Mapleton'])('searches every area instead of showing nothing for %s', query => {
+    // Every area stays in: the Oregon and the Washington rent program both show.
+    expect(searchPrograms(programs, query).map(r => r.program.id)).toEqual(expect.arrayContaining(['access', 'spokane']));
+  });
+
+  it.each(['rent help Medford', 'Medford rent help', 'rent help in Medford', 'emergency rent help medford oregon'])('%s searches Jackson County, including a statewide service', query => {
+    const statewide = program({ id: 'statewide', program_name: 'Oregon rent assistance', service_areas: [{ state: 'OR', county: null }] });
+    const washington = program({ id: 'washington', program_name: 'Washington County rent help', service_areas: [{ state: 'OR', county: 'Washington' }] });
+    expect(searchPrograms([washington, ...programs, statewide], query).map(r => r.program.id).sort()).toEqual(['access', 'statewide']);
+  });
+
+  it('a city in two counties searches both, and only those', () => {
+    const marion = program({ id: 'marion', program_name: 'Marion rent help', service_areas: [{ state: 'OR', county: 'Marion' }] });
+    const polk = program({ id: 'polk', program_name: 'Polk rent help', service_areas: [{ state: 'OR', county: 'Polk' }] });
+    for (const query of ['rent help in Salem', 'rent help Salem', 'Salem']) {
+      expect(searchPrograms([...programs, marion, polk], query).map(r => r.program.id).sort()).toEqual(['marion', 'polk']);
+    }
+  });
+
+  it('still finds every listing in the bundled snapshot by its full name, first', () => {
+    // City names inside provider names ("Urban League of Portland") now set the area.
+    expect(STATIC_PROGRAMS.length).toBeGreaterThan(20);
+    for (const listing of STATIC_PROGRAMS) {
+      expect(searchPrograms(STATIC_PROGRAMS, listing.program_name)[0]?.program.program_name).toBe(listing.program_name);
+    }
+  });
+
+  it('a place with no other words shows everything for its area', () => {
+    expect(searchPrograms(programs, 'Medford').map(r => r.program.id)).toEqual(['access']);
+    expect(searchPrograms(programs, 'help in Medford').map(r => r.program.id)).toEqual(['access']);
   });
 
   it('an explicit manual filter takes precedence and removes the conflicting place from scoring', () => {

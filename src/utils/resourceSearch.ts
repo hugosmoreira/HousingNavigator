@@ -310,8 +310,9 @@ export function searchPrograms(
 ): ScoredProgram[] {
   const context = resourceSearchContext(query, options.location);
   if (context.needsChoice) return [];
-  const candidates = context.location
-    ? programs.filter(program => programServesArea(program, context.location.state, context.location.county))
+  // A city in several counties (Salem, Portland) searches all of them.
+  const candidates = context.locations.length
+    ? programs.filter(program => context.locations.some(area => programServesArea(program, area.state, area.county)))
     : programs;
   // "Spokane" and "help in Spokane" browse the coverage area, including
   // statewide services whose descriptions may never mention the city.
