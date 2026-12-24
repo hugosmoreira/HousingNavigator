@@ -505,7 +505,7 @@ export default function MapExplorer() {
     <div className="space-y-5">
       {liveError && (
         <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-          Live updates are temporarily unavailable. Showing the most recent verified snapshot.
+          Live updates are temporarily unavailable. Showing the last saved listings.
         </p>
       )}
       <MapStats listings={listingStats} city={cityStats} />
@@ -597,7 +597,7 @@ export default function MapExplorer() {
 
   const sources = (
     <p className="text-[11px] leading-relaxed text-on-surface-variant">
-      Listings verified by Housing Navigator. City-financed buildings from the{' '}
+      Listings checked by Housing Navigator. City-financed buildings from the{' '}
       {cityFile ? (
         <a href={cityFile.metadata_url} target="_blank" rel="noreferrer noopener" className="font-semibold hover:text-primary">
           Portland Housing Bureau Rental Portfolio

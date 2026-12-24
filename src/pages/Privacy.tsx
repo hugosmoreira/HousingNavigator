@@ -1,6 +1,8 @@
 import { Shield, Database, Cookie, KeyRound, Mail } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { CONTACT_PATH } from '../lib/contact';
 
-const LAST_UPDATED = 'October 2026';
+const LAST_UPDATED = 'December 2026';
 
 export default function Privacy() {
   return (
@@ -56,7 +58,7 @@ export default function Privacy() {
             sent from account, dashboard, or admin pages. On the map, we also
             count how often each City-financed building is opened — the
             building only, never your search, filters, or map position — so
-            we know which buildings to verify next. Automatic click
+            we know which buildings to check next. Automatic click
             tracking, user profiles, session replay, heatmaps, and vendor error
             capture are disabled. If the app crashes, we send only a coarse
             error category and page group — never the error message, stack
@@ -109,11 +111,11 @@ export default function Privacy() {
         <Section icon={<Mail className="w-5 h-5" />} title="Contact">
           <p>
             Questions about how we handle information, requests to remove your
-            email from our records, or anything else — write to the
-            project maintainers using the contact details on the{' '}
-            <a className="text-primary font-semibold hover:underline" href="/mission">
-              About
-            </a>{' '}
+            email from our records, or anything else — write to us using
+            the email address on the{' '}
+            <Link className="text-primary font-semibold hover:underline" to={CONTACT_PATH}>
+              Contact
+            </Link>{' '}
             page.
           </p>
         </Section>

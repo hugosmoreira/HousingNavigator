@@ -36,6 +36,7 @@ const PAGE_LABELS: Record<string, string> = {
   '/mission': 'About Housing Navigator',
   '/help': 'Housing search help',
   '/accessibility': 'Accessibility',
+  '/contact': 'Contact',
   '/privacy': 'Privacy policy',
   '/terms': 'Terms of service',
 };

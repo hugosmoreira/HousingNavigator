@@ -31,8 +31,55 @@ export function homeResourcePreview(programs: readonly Program[]): Program | und
   return newestFirst(programs.filter(program => program.program_name.trim()), program => program.last_verified)[0];
 }
 
+const WAITLIST_PREVIEW_COUNT = 3;
+
+/** Lists people can apply to come first: open, then limited, then everything else. */
+function opennessRank(waitlist: WaitlistEntry): number {
+  return waitlist.status === 'open' ? 0 : waitlist.status === 'limited' ? 1 : 2;
+}
+
+/** One provider can run many lists (one per building), so group by the provider. */
+function providerKey(waitlist: WaitlistEntry): string {
+  return (waitlist.housing_authority?.trim() || waitlist.agency.trim()).toLowerCase();
+}
+
+function countyKey(waitlist: WaitlistEntry): string {
+  return (waitlist.county ?? '').trim().toLowerCase();
+}
+
+/**
+ * Up to three waitlists for the homepage, at most one per provider, so one
+ * provider's buildings cannot fill the whole preview. Open lists come before
+ * limited ones, and those before closed or unknown ones. Within each group the
+ * most recently checked list wins, and a provider in a county not yet shown is
+ * taken before a second provider from the same county.
+ *
+ * The result depends only on the records (dates, then IDs), never on the
+ * clock or input order, so the prerendered page and the browser agree.
+ */
 export function homeWaitlistPreviews(waitlists: readonly WaitlistEntry[]): WaitlistEntry[] {
-  return newestFirst(waitlists.filter(waitlist => waitlist.agency.trim()), waitlist => waitlist.last_checked).slice(0, 3);
+  // Array.prototype.sort is stable, so each openness group stays newest first.
+  const ranked = newestFirst(waitlists.filter(waitlist => waitlist.agency.trim()), waitlist => waitlist.last_checked)
+    .sort((a, b) => opennessRank(a) - opennessRank(b));
+  const chosen = new Set<WaitlistEntry>();
+  const providers = new Set<string>();
+  const counties = new Set<string>();
+
+  for (const rank of [0, 1, 2]) {
+    const group = ranked.filter(waitlist => opennessRank(waitlist) === rank);
+    for (const needsNewCounty of [true, false]) {
+      for (const waitlist of group) {
+        if (chosen.size >= WAITLIST_PREVIEW_COUNT) break;
+        if (providers.has(providerKey(waitlist))) continue;
+        if (needsNewCounty && counties.has(countyKey(waitlist))) continue;
+        chosen.add(waitlist);
+        providers.add(providerKey(waitlist));
+        counties.add(countyKey(waitlist));
+      }
+    }
+  }
+
+  return ranked.filter(waitlist => chosen.has(waitlist));
 }
 
 export function previewStatus(waitlist: WaitlistEntry): { status: WaitlistStatus; label: string } {

@@ -227,7 +227,7 @@ export default function PropertyDetails({
         <div role="note" className="flex items-start gap-2 rounded-xl border border-surface-container-highest bg-surface-container-low px-3 py-3 text-xs leading-relaxed text-on-surface-variant">
           <Info className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
           <span>
-            Housing Navigator hasn’t verified application details for this building yet. The figures come from the Portland Housing Bureau
+            Housing Navigator hasn’t checked application details for this building yet. The figures come from the Portland Housing Bureau
             {citySource ? ` (retrieved ${formatDate(citySource.retrievedOn)})` : ''}. Contact the property or{' '}
             <Link to="/resources/" className="font-semibold text-primary hover:text-primary-dim">find housing help</Link> before you apply.
           </span>

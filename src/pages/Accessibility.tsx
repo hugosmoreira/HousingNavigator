@@ -7,8 +7,10 @@ import {
   Sparkles,
   Mail,
 } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { CONTACT_PATH } from '../lib/contact';
 
-const LAST_UPDATED = 'May 2026';
+const LAST_UPDATED = 'December 2026';
 
 interface Feature {
   icon: React.ReactNode;
@@ -20,7 +22,7 @@ const FEATURES: Feature[] = [
   {
     icon: <Keyboard className="w-5 h-5" />,
     title: 'Keyboard navigation',
-    body: 'Every interactive element — links, buttons, search, filters, the waitlist toggle — can be reached and used with the keyboard. Visible focus rings show you where you are on the page.',
+    body: 'Every interactive element — links, buttons, search, filters, the waitlist toggle — can be reached and used with the keyboard. A "Skip to content" link is the first keyboard stop on every page. Visible focus rings show you where you are on the page.',
   },
   {
     icon: <Eye className="w-5 h-5" />,
@@ -35,7 +37,6 @@ const FEATURES: Feature[] = [
 ];
 
 const ROADMAP: string[] = [
-  'Skip-to-content link on every page',
   'Audited screen-reader pass on the directory and waitlist pages',
   'Reduced-motion variant for animated transitions',
   'Plain-language toggle on long-form content',
@@ -129,12 +130,12 @@ export default function Accessibility() {
             what got in the way. We treat accessibility reports as
             high-priority bugs.
           </p>
-          <a
-            href="/mission"
-            className="inline-flex items-center gap-2 rounded-full bg-primary text-on-primary font-semibold text-sm px-5 py-2.5 hover:bg-primary-dim transition-colors"
+          <Link
+            to={CONTACT_PATH}
+            className="inline-flex min-h-11 items-center gap-2 rounded-full bg-primary text-on-primary font-semibold text-sm px-5 py-2.5 hover:bg-primary-dim transition-colors"
           >
-            <Mail className="w-4 h-4" /> Contact the maintainers
-          </a>
+            <Mail className="w-4 h-4" aria-hidden="true" /> Contact us
+          </Link>
         </section>
 
         {/* Roadmap */}
