@@ -19,6 +19,7 @@ const publicPages: PublicPageComponents = {
   Help: lazy(() => import('./pages/Help')),
   Accessibility: lazy(() => import('./pages/Accessibility')),
   Contact: lazy(() => import('./pages/Contact')),
+  ForOrganizations: lazy(() => import('./pages/ForOrganizations')),
   NotFound: lazy(() => import('./pages/NotFound')),
 };
 

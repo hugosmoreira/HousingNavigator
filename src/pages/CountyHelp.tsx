@@ -1,5 +1,6 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import CountyPrintSheet from '../components/CountyPrintSheet';
 import DirectoryCard from '../components/DirectoryCard';
 import PhoneLink from '../components/PhoneLink';
 import { countyLabel, countyPageText, neighbouringCountyPages, OREGON_INDEX_TEXT } from '../data/countyPageContent';
@@ -15,6 +16,7 @@ import { formatPreviewDate, previewStatus } from '../lib/homePreviews';
 import {
   categoryLabel, countyCounts, countyHelp, isStatewideProgram, programCategory, WAITLIST_LIMIT, type DirectoryLink,
 } from '../utils/countyHelp';
+import { countySheet } from '../utils/countySheet';
 import { directoryUrl } from '../utils/resourceDirectoryState';
 import { waitlistCounties } from '../utils/waitlistCounties';
 import type { Program, WaitlistEntry, WaitlistStatus } from '../types';
@@ -123,8 +125,19 @@ function CountyHelpPage({ page }: { page: CountyPage }) {
   const stateName = STATE_NAMES[page.state];
   const shownWaitlists = allWaitlists ? help.waitlists : help.waitlists.slice(0, WAITLIST_LIMIT);
   const neighbours = neighbouringCountyPages(page);
+  // The printed sheet exists only in the browser, so the saved page does not hold
+  // every listing twice. The date is set again just before each print.
+  const [printedOn, setPrintedOn] = useState<string | null>(null);
+  useEffect(() => {
+    const update = () => setPrintedOn(new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }));
+    update();
+    window.addEventListener('beforeprint', update);
+    return () => window.removeEventListener('beforeprint', update);
+  }, []);
 
-  return <div className="bg-surface min-h-[calc(100vh-80px)]">
+  return <>
+  {printedOn && <CountyPrintSheet sheet={countySheet(page, help)} printedOn={printedOn} />}
+  <div className="bg-surface min-h-[calc(100vh-80px)] print:hidden">
     <PageHeader heading={text.heading}>
       <p>
         This page is for people who live in {page.county} County, {stateName}. It shows who to call first,
@@ -132,6 +145,12 @@ function CountyHelpPage({ page }: { page: CountyPage }) {
       </p>
       <p className="text-sm">
         Each listing shows the date we last checked it against its source. Help can change, so call the provider to confirm.
+      </p>
+      <p>
+        <button type="button" onClick={() => window.print()}
+          className="min-h-11 rounded-xl border border-primary bg-surface-container-lowest px-5 text-sm font-semibold text-primary hover:bg-primary/10">
+          Print a one-page sheet
+        </button>
       </p>
     </PageHeader>
 
@@ -223,7 +242,8 @@ function CountyHelpPage({ page }: { page: CountyPage }) {
         </ul>
       </Section>
     </div>
-  </div>;
+  </div>
+  </>;
 }
 
 function OregonIndex() {

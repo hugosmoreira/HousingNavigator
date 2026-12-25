@@ -80,6 +80,11 @@
   status = 200
 
 [[redirects]]
+  from = "/for-organizations"
+  to = "/spa.html"
+  status = 200
+
+[[redirects]]
   from = "/login"
   to = "/spa.html"
   status = 200

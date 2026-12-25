@@ -86,6 +86,7 @@ describe('top navigation', () => {
       ['/terms/', 'Terms of Service'],
       ['/help/', 'Help Center'],
       ['/accessibility/', 'Accessibility'],
+      ['/for-organizations/', 'For organizations'],
       ['/contact/', 'Contact'],
     ]);
   });
