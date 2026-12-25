@@ -66,6 +66,15 @@ export default function Privacy() {
             Do Not Track setting is respected.
           </p>
           <p>
+            We also keep our own daily totals: how many times a page or a
+            listing was opened, how many times a phone number or a link to a
+            provider's website was used, and how many times a list was
+            filtered by a county. Each total is one number for one day. It is
+            not linked to you: we store no account, no IP address, no time of
+            day and no search text with it. A browser that sends Do Not Track
+            or Global Privacy Control is not counted.
+          </p>
+          <p>
             Cloudflare Turnstile helps protect sign-in, signup, password reset,
             and admin login from automated abuse. Cloudflare processes browser,
             device, and network signals needed to decide whether a request is

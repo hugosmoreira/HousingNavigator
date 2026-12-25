@@ -16,6 +16,7 @@ describe('release-check configuration', () => {
       'node scripts/testResourceSourceDatabase.mjs',
       'node scripts/testScheduledSourceChecksDatabase.mjs',
       'node scripts/testCheckerHealthDatabase.mjs',
+      'node scripts/testUsageCountsDatabase.mjs',
       'node scripts/testResourcePublicationDatabase.mjs',
       'node scripts/testWaitlistSecurityDatabase.mjs',
       'node scripts/testWaitlistServedCountiesDatabase.mjs',

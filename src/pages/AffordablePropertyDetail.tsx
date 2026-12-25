@@ -18,6 +18,7 @@ import {
   Accessibility,
   type LucideIcon,
 } from 'lucide-react';
+import { useEffect } from 'react';
 import type { ReactNode } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import PhoneLink from '../components/PhoneLink';
@@ -39,6 +40,7 @@ import {
   waitlistPath,
 } from '../lib/entityRoutes';
 import { streetViewUrl, transitDirectionsUrl } from '../lib/mapLinks';
+import { recordListingView, usageListing } from '../lib/usage';
 import type { WaitlistStatus } from '../types';
 import NotFound from './NotFound';
 
@@ -63,6 +65,7 @@ export default function AffordablePropertyDetail() {
   const { properties, settled, error } = useAffordableProperties();
   const { waitlists } = useWaitlists();
   const property = findAffordablePropertyBySlug(properties, slug);
+  useEffect(() => recordListingView('property', property?.id), [property?.id]);
 
   const lookup = useListingLookup(PROPERTY_LISTINGS, slug, property, settled);
   if (lookup === 'loading') return <RouteLoading />;
@@ -99,7 +102,7 @@ export default function AffordablePropertyDetail() {
     'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full border border-surface-container-highest px-3 py-2 text-sm font-semibold text-on-surface hover:border-primary/40';
 
   return (
-    <div className="min-h-[calc(100vh-80px)] bg-surface">
+    <div className="min-h-[calc(100vh-80px)] bg-surface" {...usageListing('property', property.id)}>
       <section className="border-b border-surface-container-highest bg-surface-container-low">
         <div className="mx-auto max-w-6xl px-6 py-10 lg:px-12 lg:py-14">
           <Link to="/affordable-housing/" className="mb-6 inline-flex items-center gap-2 text-sm font-semibold text-primary hover:text-primary-dim">

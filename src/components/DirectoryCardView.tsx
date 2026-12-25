@@ -2,6 +2,7 @@ import { ArrowUpRight, Bookmark, BookmarkCheck, MapPin, Phone, ShieldCheck } fro
 import { Link } from 'react-router-dom';
 import OldDateBadge from './OldDateBadge';
 import PhoneLink from './PhoneLink';
+import { usageListing } from '../lib/usage';
 import { resourceServiceLabels } from '../data/resourceServiceTags';
 import { RESOURCE_GROUP_LABELS, resourceGroups } from '../data/resourceGroups';
 import {
@@ -65,7 +66,7 @@ export default function DirectoryCardView({ program, saved = false, savingPendin
   const verified = formatLastVerified(program.last_verified);
 
   return (
-    <article className="bg-surface-container-lowest rounded-2xl p-6 shadow-sm border border-surface-container-highest hover:border-primary/40 hover:shadow-md transition-all flex flex-col [overflow-wrap:anywhere]">
+    <article className="bg-surface-container-lowest rounded-2xl p-6 shadow-sm border border-surface-container-highest hover:border-primary/40 hover:shadow-md transition-all flex flex-col [overflow-wrap:anywhere]" {...usageListing('resource', program.id)}>
       <header className="flex items-start justify-between gap-3 mb-4">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-primary/10 text-primary">

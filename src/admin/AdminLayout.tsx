@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
+  BarChart3,
   BellRing,
   Building2,
   ClipboardCheck,
@@ -233,6 +234,11 @@ function Sidebar({
           to: '/admin/alerts',
           label: 'Alert history',
           icon: <BellRing className="h-4.5 w-4.5" />,
+        },
+        {
+          to: '/admin/usage',
+          label: 'Usage',
+          icon: <BarChart3 className="h-4.5 w-4.5" />,
         },
       ],
     },

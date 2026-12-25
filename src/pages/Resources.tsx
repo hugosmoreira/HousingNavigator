@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { recordCountyFilter } from '../lib/usage';
 import { Search, SlidersHorizontal, X } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { usePrograms } from '../hooks/usePrograms';
@@ -37,6 +38,10 @@ export default function Resources() {
   // One chosen county with a page of its own: first calls, waiting lists, rent help and shelter.
   const countyPage = !needsChoice && context.location?.county
     ? countyPageFor(context.location.state, context.location.county) : null;
+  // Daily total of searches by county (migration 0036). Only the county and state are sent, never the search text.
+  const usageCounty = needsChoice ? undefined : context.location?.county;
+  const usageState = context.location?.state;
+  useEffect(() => { if (usageCounty) recordCountyFilter('resources', usageCounty, usageState); }, [usageCounty, usageState]);
   const hasFilters = !!(query || need !== 'all' || context.locations.length || household || invalidLink);
   // Only counties with a listing of their own, plus the selected one, so a
   // link to a county without listings still shows what it is filtering by.
