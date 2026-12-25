@@ -86,7 +86,8 @@ export default function ForOrganizations() {
           </p>
           <ul className="list-disc space-y-2 pl-5">
             <li>We read the page of each waiting list about once a day.</li>
-            <li>We read the page of each resource every two to four weeks.</li>
+            <li>We read the page of each resource every two weeks or every month.</li>
+            <li>Some websites block automatic reading. Those listings can be older. The date on the listing tells you.</li>
             <li>When a page seems to say something new, a person reviews the change before we publish it.</li>
           </ul>
           <p>
