@@ -50,6 +50,7 @@ export const CHECK_REASON_LABELS: Record<string, string> = {
   no_source: 'This listing has no source link.',
   compare_failed: 'The AI answer could not be used.',
   page_unchanged: 'The page did not change. No AI call was needed.',
+  rejected_before: 'A person already rejected this change for the same page text.',
   // Older log rows have no reason. They only have the action or outcome name.
   confirmed: 'The status was confirmed.',
   suggested: 'A possible status change was found.',

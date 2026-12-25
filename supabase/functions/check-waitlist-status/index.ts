@@ -16,6 +16,8 @@
 //          waitlist_status_suggestions for a human to approve in
 //          /admin/review. Approval (RPC in 0012) applies the status change,
 //          which fires the existing alert pipeline (0009/0010) untouched.
+//          A change that a person already rejected for the same page text
+//          is not queued again (migration 0035).
 //        * unsure / unreadable   -> log only.
 //   5. Every attempt is recorded in waitlist_status_checks; consecutive
 //      fetch failures increment waitlists.check_failures so broken URLs
@@ -72,8 +74,14 @@ import {
   canReuseWaitlistConfirmation,
   waitlistPageHash,
   waitlistPageStateAfterRead,
+  wasRejectedForSamePage,
+  type RejectedSuggestion,
   type WaitlistPageState,
 } from '../_shared/waitlistPageReuse.ts';
+import {
+  WAITLIST_CLASSIFIER_SYSTEM,
+  waitlistClassifierMessage,
+} from '../_shared/waitlistClassifierPrompt.ts';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -205,8 +213,8 @@ const CLASSIFICATION_SCHEMA = {
       type: 'string',
       enum: ['open', 'closed', 'limited', 'unknown'],
       description:
-        'open = actively accepting applications; closed = not accepting; ' +
-        'limited = accepting only for specific groups, preferences, or a lottery; ' +
+        'open = new applications are accepted today; closed = not accepted today; ' +
+        'limited = accepted today only from some people or for part of the list; ' +
         'unknown = the page does not say.',
     },
     confidence: {
@@ -232,26 +240,13 @@ async function classifyPage(
   wl: CheckableWaitlist,
   pageText: string,
 ): Promise<Classification> {
-  const program = wl.program_name ? ` — program: "${wl.program_name}"` : '';
   const response = await anthropic.messages.create({
     model,
     // Room for the short JSON answer plus the thinking that current models do by default.
     max_tokens: 4096,
-    system:
-      'You verify housing waitlist statuses for a housing-assistance directory. ' +
-      'You are given the text of a housing authority web page and the name of one ' +
-      'waiting list. Decide, from the page text alone, whether THAT waiting list is ' +
-      'currently open, closed, limited, or unknown. If the page covers multiple ' +
-      'programs, judge only the named one. Dates matter: an announcement that a ' +
-      'list "will open" on a future date means it is not open yet; a past opening ' +
-      'window that has ended means closed. Never infer beyond what the page says — ' +
-      'when the page gives no clear signal, answer unknown with low confidence.',
-    messages: [
-      {
-        role: 'user',
-        content: `Waiting list to verify: "${wl.housing_authority}"${program}\n\nPage text:\n${pageText}`,
-      },
-    ],
+    // The instructions, and today's date in the message: _shared/waitlistClassifierPrompt.ts.
+    system: WAITLIST_CLASSIFIER_SYSTEM,
+    messages: [{ role: 'user', content: waitlistClassifierMessage(wl, pageText) }],
     output_config: {
       format: { type: 'json_schema', schema: CLASSIFICATION_SCHEMA },
     },
@@ -459,6 +454,26 @@ async function checkOne(
     detected !== 'unknown' &&
     result.confidence >= SUGGEST_MIN_CONFIDENCE
   ) {
+    // A person already said no to this same change for this same page text.
+    // Asking again only fills the review queue: log it and move on. When the
+    // page text or the recorded status changes, the change is suggested again.
+    if (!pending) {
+      const { data: rejected } = await admin
+        .from('waitlist_status_suggestions')
+        .select('previous_status, suggested_status, page_hash')
+        .eq('waitlist_id', wl.id)
+        .eq('status', 'rejected')
+        .order('reviewed_at', { ascending: false, nullsFirst: false })
+        .limit(1)
+        .maybeSingle();
+      if (wasRejectedForSamePage(rejected as RejectedSuggestion | null, pageHash, wl.status, detected)) {
+        if (Object.keys(clearFailures).length > 0) {
+          await admin.from('waitlists').update(clearFailures).eq('id', wl.id);
+        }
+        await log('uncertain', { ...shared, reason: 'rejected_before' });
+        return { waitlistId: wl.id, action: 'uncertain', newSuggestion: false };
+      }
+    }
     if (pending) {
       await admin
         .from('waitlist_status_suggestions')
@@ -469,6 +484,7 @@ async function checkOne(
           evidence: result.evidence,
           evidence_verified: result.evidenceVerified,
           checked_url: url,
+          page_hash: pageHash,
           updated_at: now,
         })
         .eq('id', pending.id);
@@ -481,6 +497,7 @@ async function checkOne(
         evidence: result.evidence,
         evidence_verified: result.evidenceVerified,
         checked_url: url,
+        page_hash: pageHash,
       });
       if (error) {
         console.error(

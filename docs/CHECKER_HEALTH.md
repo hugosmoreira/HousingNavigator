@@ -155,6 +155,65 @@ real AI read and still waits for review.
 
 Unchanged pages are confirmed even while the AI service is down.
 
+## How the waitlist checker reads a page (migration 0035)
+
+In December 2026 the checker made the same wrong suggestions again and again:
+
+- A page said "Waitlists open: February 2, 2026". The checker suggested
+  "closed". It did not know today's date, so it could not tell that the
+  opening date was in the past.
+- A page announced an application window that had ended. The checker
+  suggested "open", for the same reason.
+- A page said "Waiting list paused" about handing out vouchers, and also "The
+  waiting list is still open to new applicants". The checker suggested
+  "limited".
+
+Two changes fix this.
+
+**1. What the AI is told** (`supabase/functions/_shared/waitlistClassifierPrompt.ts`):
+
+- Every request starts with today's date, in Pacific time.
+- The status answers one question: can a new person apply today?
+- A past opening date means open, unless an end date has also passed. A
+  future opening date means closed. A window that ended means closed.
+- A pause in handing out vouchers, or a long wait, does not make a list
+  closed or limited when the page says new applicants can still apply.
+
+Because the instructions changed, `WAITLIST_PAGE_POLICY_VERSION` is now 2. The
+AI reads every page again once. After that, unchanged pages are free again.
+
+**2. A rejected suggestion is remembered.** Migration `0035` adds
+`waitlist_status_suggestions.page_hash`. When a person rejects a suggestion,
+the checker does not suggest the same change again while all three are the
+same: the page text, the recorded status and the suggested status. It writes a
+log row with the reason `rejected_before`. When the page text changes, it may
+suggest the change again.
+
+Limits of this memory:
+
+- It works only for suggestions made after `0035`. Older ones have no page hash.
+- A page that changes a little every day (a date, a counter) has a new hash
+  every day. For such a page only the better instructions help.
+
+### Steps for 0035
+
+1. Apply migration `0035`. In Supabase, open the SQL editor. Paste the whole
+   file `supabase/migrations/0035_suggestion_page_hash.sql` and run it. It adds
+   one column and changes no row. It is safe to run twice.
+2. Deploy the function. It must come after step 1, because the new code writes
+   the new column.
+
+   ```bash
+   supabase functions deploy check-waitlist-status --no-verify-jwt
+   ```
+
+3. Check. On the admin dashboard, under "Check one waitlist now", choose a
+   waitlist whose page shows a date and press "Check now". The result should
+   match the page.
+
+Rollback: deploy the function from the commit before this change. The column
+can stay. The old code does not use it.
+
 ## Default AI model
 
 When no model secret is set, both checkers now use `claude-haiku-5-5`. Before

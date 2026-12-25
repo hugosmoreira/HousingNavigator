@@ -6,7 +6,7 @@
 // reads the page again at least every WAITLIST_REUSE_MAX_DAYS days.
 
 /** Increase when the classifier prompt or page clean-up changes, so old hashes stop matching. */
-export const WAITLIST_PAGE_POLICY_VERSION = 1;
+export const WAITLIST_PAGE_POLICY_VERSION = 2;
 /** The longest time a stored confirmation may be reused before the AI must read the page again. */
 export const WAITLIST_REUSE_MAX_DAYS = 7;
 
@@ -58,4 +58,28 @@ export function waitlistPageStateAfterRead(
   return confirmed
     ? { check_page_hash: pageHash, check_page_status: status, check_page_evidence: evidence || null, check_model_read_at: nowIso }
     : { check_page_hash: null, check_page_status: null, check_page_evidence: null, check_model_read_at: null };
+}
+
+/** The newest suggestion that a person rejected for a waitlist. Migration 0035 adds page_hash. */
+export interface RejectedSuggestion {
+  previous_status?: string | null;
+  suggested_status?: string | null;
+  page_hash?: string | null;
+}
+
+/**
+ * True when a person already rejected this same change for this same page text:
+ * the same recorded status, the same suggested status and the same page hash.
+ * Rejections from before migration 0035 have no page hash and never match.
+ */
+export function wasRejectedForSamePage(
+  rejected: RejectedSuggestion | null | undefined,
+  pageHash: string,
+  recordedStatus: string,
+  detectedStatus: string,
+): boolean {
+  if (!rejected || !pageHash || !rejected.page_hash) return false;
+  return rejected.page_hash === pageHash
+    && rejected.previous_status === recordedStatus
+    && rejected.suggested_status === detectedStatus;
 }
