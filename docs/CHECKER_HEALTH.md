@@ -179,8 +179,16 @@ Two changes fix this.
 - A pause in handing out vouchers, or a long wait, does not make a list
   closed or limited when the page says new applicants can still apply.
 
-Because the instructions changed, `WAITLIST_PAGE_POLICY_VERSION` is now 2. The
-AI reads every page again once. After that, unchanged pages are free again.
+- A preference is not a limit. When anyone may apply and some applicants are
+  placed ahead of others in the order of the list, the list is open. "Limited"
+  is only for a page that says only some people may apply. This rule was added
+  after the first real run: a page gave elderly and disabled applicants a
+  preference, and the checker suggested "limited".
+
+Each time the instructions change, `WAITLIST_PAGE_POLICY_VERSION` goes up. It
+is now 3. The AI reads every page again once. After that, unchanged pages are
+free again. A new version also changes every page hash, so a suggestion that
+was rejected under the old instructions can be suggested once more.
 
 **2. A rejected suggestion is remembered.** Migration `0035` adds
 `waitlist_status_suggestions.page_hash`. When a person rejects a suggestion,
