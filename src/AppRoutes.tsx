@@ -22,6 +22,7 @@ export interface PublicPageComponents {
   Help: ComponentType;
   Accessibility: ComponentType;
   Contact: ComponentType;
+  ForOrganizations: ComponentType;
   NotFound: ComponentType;
 }
 
@@ -72,6 +73,7 @@ export default function AppRoutes({
     Help,
     Accessibility,
     Contact,
+    ForOrganizations,
     NotFound,
   } = publicPages;
 
@@ -103,6 +105,7 @@ export default function AppRoutes({
           <Route path="help" element={<DeferredRoute><Help /></DeferredRoute>} />
           <Route path="accessibility" element={<DeferredRoute><Accessibility /></DeferredRoute>} />
           <Route path="contact" element={<DeferredRoute><Contact /></DeferredRoute>} />
+          <Route path="for-organizations" element={<DeferredRoute><ForOrganizations /></DeferredRoute>} />
           <Route path="map" element={<DeferredRoute><MapExplorer /></DeferredRoute>} />
           <Route path="login" element={<DeferredRoute><LoginRoute /></DeferredRoute>} />
           <Route path="signup" element={<DeferredRoute><Signup /></DeferredRoute>} />

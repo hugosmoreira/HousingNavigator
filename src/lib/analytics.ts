@@ -16,6 +16,7 @@ export const PUBLIC_ANALYTICS_PAGES = {
   '/help': 'help',
   '/accessibility': 'accessibility',
   '/contact': 'contact',
+  '/for-organizations': 'for_organizations',
   '/map': 'map',
 } as const;
 

@@ -7,7 +7,13 @@ import {
   canReuseWaitlistConfirmation,
   waitlistPageHash,
   waitlistPageStateAfterRead,
+  wasRejectedForSamePage,
 } from '../../supabase/functions/_shared/waitlistPageReuse.ts';
+import {
+  WAITLIST_CLASSIFIER_SYSTEM,
+  waitlistClassifierMessage,
+  waitlistToday,
+} from '../../supabase/functions/_shared/waitlistClassifierPrompt.ts';
 
 const NOW = Date.parse('2026-12-24T12:00:00.000Z');
 const daysAgo = (days: number, from = NOW) => new Date(from - days * 86_400_000).toISOString();
@@ -215,5 +221,136 @@ describe('waitlist checker: unchanged page', () => {
     harness.setPage('<html><body>Loading</body></html>');
     expect(await harness.run()).toMatchObject({ insufficient_content: 1, confirmed: 0 });
     expect(harness.model).toHaveBeenCalledOnce();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// What the AI is told (wrong suggestions that kept coming back, December 2026)
+// ---------------------------------------------------------------------------
+
+describe('what the AI is told', () => {
+  it("gives today's date in Pacific time, not UTC", () => {
+    expect(waitlistToday(new Date('2026-12-25T03:00:00Z'))).toBe('2026-12-24 (Thursday, December 24, 2026)');
+    expect(waitlistToday(new Date('2026-12-25T08:00:00Z'))).toBe('2026-12-25 (Friday, December 25, 2026)');
+    expect(waitlistToday(new Date('2026-07-01T06:59:00Z'))).toBe('2026-06-30 (Tuesday, June 30, 2026)');
+  });
+
+  it('puts the date first, then the list to judge, then the page', () => {
+    const message = waitlistClassifierMessage(list, 'Waitlists Open: February 2, 2026', new Date('2026-12-24T20:00:00Z'));
+    expect(message.split('\n')).toEqual([
+      "Today's date: 2026-12-24 (Thursday, December 24, 2026)",
+      'Waiting list to verify: "Example Housing" — program: "Housing Choice Voucher"',
+      '',
+      'Page text:',
+      'Waitlists Open: February 2, 2026',
+    ]);
+    expect(waitlistClassifierMessage({ ...list, program_name: null }, 'x')).toContain('Waiting list to verify: "Example Housing"\n');
+  });
+
+  it('defines the status by whether a new person can apply today', () => {
+    expect(WAITLIST_CLASSIFIER_SYSTEM).toMatch(/whether a new applicant can get on THAT waiting list today/);
+    expect(WAITLIST_CLASSIFIER_SYSTEM).toMatch(/Compare every date on the page with today's date/);
+    expect(WAITLIST_CLASSIFIER_SYSTEM).toMatch(/opening date that has passed means the list has opened/);
+    expect(WAITLIST_CLASSIFIER_SYSTEM).toMatch(/window whose end date has passed is closed/);
+    expect(WAITLIST_CLASSIFIER_SYSTEM).toMatch(/pause in handing out vouchers[\s\S]+does not make the list closed or limited/);
+  });
+
+  it('sends those instructions and the date with every AI read', async () => {
+    const harness = checker();
+    await harness.run();
+    const request = harness.model.mock.calls[0][0] as { system: string; messages: { role: string; content: string }[] };
+    expect(request.system).toBe(WAITLIST_CLASSIFIER_SYSTEM);
+    expect(request.messages).toHaveLength(1);
+    expect(request.messages[0].content).toMatch(/^Today's date: \d{4}-\d{2}-\d{2} \([A-Z][a-z]+day, [A-Z][a-z]+ \d{1,2}, \d{4}\)\nWaiting list to verify: "Example Housing" — program: "Housing Choice Voucher"\n\nPage text:\nApplications are closed\./);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// A rejected suggestion is not suggested again for the same page
+// ---------------------------------------------------------------------------
+
+describe('a rejected suggestion', () => {
+  const suggestions = (harness: ReturnType<typeof checker>) => harness.database.tables.waitlist_status_suggestions;
+  const reject = (harness: ReturnType<typeof checker>) =>
+    Object.assign(suggestions(harness)[0], { status: 'rejected', reviewed_at: new Date().toISOString() });
+  async function suggestedOpen() {
+    const harness = checker();
+    harness.setPage(page('open'));
+    harness.answer('open');
+    expect(await harness.run()).toMatchObject({ suggested: 1 });
+    return harness;
+  }
+
+  it('matches only the same page, the same recorded status and the same suggested status', () => {
+    const rejected = { previous_status: 'closed', suggested_status: 'open', page_hash: 'abc' };
+    expect(wasRejectedForSamePage(rejected, 'abc', 'closed', 'open')).toBe(true);
+    expect(wasRejectedForSamePage(rejected, 'other', 'closed', 'open')).toBe(false);
+    expect(wasRejectedForSamePage(rejected, 'abc', 'limited', 'open')).toBe(false);
+    expect(wasRejectedForSamePage(rejected, 'abc', 'closed', 'limited')).toBe(false);
+    expect(wasRejectedForSamePage({ ...rejected, page_hash: null }, 'abc', 'closed', 'open')).toBe(false);
+    expect(wasRejectedForSamePage({ ...rejected, page_hash: '' }, '', 'closed', 'open')).toBe(false);
+    expect(wasRejectedForSamePage(null, 'abc', 'closed', 'open')).toBe(false);
+  });
+
+  it('stores the page hash with a new suggestion', async () => {
+    const harness = await suggestedOpen();
+    expect(suggestions(harness)).toHaveLength(1);
+    expect(suggestions(harness)[0]).toMatchObject({
+      previous_status: 'closed', suggested_status: 'open', page_hash: expect.stringMatching(/^[0-9a-f]{64}$/),
+    });
+  });
+
+  it('is not suggested again while the page says the same thing', async () => {
+    const harness = await suggestedOpen();
+    reject(harness);
+    expect(await harness.run()).toMatchObject({ suggested: 0, uncertain: 1, confirmed: 0 });
+    expect(suggestions(harness)).toHaveLength(1);
+    expect(suggestions(harness)[0].status).toBe('rejected');
+    expect(harness.checks()[1]).toMatchObject({ action: 'uncertain', reason: 'rejected_before', detected_status: 'open' });
+    // The recorded status and its date stay as they were.
+    expect(harness.row()).toMatchObject({ status: 'closed', last_checked: '2020-01-01' });
+  });
+
+  it('is suggested again when the page text changes', async () => {
+    const harness = await suggestedOpen();
+    reject(harness);
+    harness.setPage(page('open', 'Apply online from Monday. '));
+    expect(await harness.run()).toMatchObject({ suggested: 1 });
+    expect(suggestions(harness)).toHaveLength(2);
+    expect(suggestions(harness)[1].page_hash).not.toBe(suggestions(harness)[0].page_hash);
+  });
+
+  it('is suggested again when the recorded status changed since the rejection', async () => {
+    const harness = await suggestedOpen();
+    reject(harness);
+    harness.row().status = 'limited'; // an admin edited the waitlist
+    expect(await harness.run()).toMatchObject({ suggested: 1 });
+    expect(suggestions(harness)[1]).toMatchObject({ previous_status: 'limited', suggested_status: 'open' });
+  });
+
+  it('does not stop a different suggestion for the same page', async () => {
+    const harness = await suggestedOpen();
+    reject(harness);
+    harness.answer('limited', 0.9, 'Applications are open.');
+    expect(await harness.run()).toMatchObject({ suggested: 1 });
+    expect(suggestions(harness)[1]).toMatchObject({ suggested_status: 'limited' });
+  });
+
+  it('does not match a rejection from before the page hash was stored', async () => {
+    const harness = await suggestedOpen();
+    Object.assign(reject(harness), { page_hash: null });
+    expect(await harness.run()).toMatchObject({ suggested: 1 });
+    expect(suggestions(harness)).toHaveLength(2);
+  });
+
+  it('keeps the page hash of a waiting suggestion up to date', async () => {
+    const harness = await suggestedOpen();
+    const first = suggestions(harness)[0].page_hash;
+    // The database gives a new row its id and the status 'pending'. The test database does not.
+    Object.assign(suggestions(harness)[0], { id: 's1', status: 'pending' });
+    harness.setPage(page('open', 'New office hours. '));
+    expect(await harness.run()).toMatchObject({ suggested: 1 });
+    expect(suggestions(harness)).toHaveLength(1);
+    expect(suggestions(harness)[0].page_hash).not.toBe(first);
   });
 });
