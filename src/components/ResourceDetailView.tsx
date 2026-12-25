@@ -10,6 +10,8 @@ import {
 import { Link } from 'react-router-dom';
 import OldDateBadge from './OldDateBadge';
 import PhoneLink from './PhoneLink';
+import { useEffect } from 'react';
+import { recordListingView, usageListing } from '../lib/usage';
 import ReportListingLink from './ReportListingLink';
 import { resourcePath } from '../lib/entityRoutes';
 import { formatProviderLocation } from '../lib/providerLocation';
@@ -87,9 +89,10 @@ export default function ResourceDetailView({ program, error, onBack, returnTo }:
   const serviceAreas = serviceAreasForProgram(program);
   const areaSummary = serviceAreaSummary(serviceAreas);
   const location = formatProviderLocation(program);
+  useEffect(() => recordListingView('resource', program.id), [program.id]);
 
   return (
-    <div className="bg-surface min-h-[calc(100vh-80px)] [overflow-wrap:anywhere]">
+    <div className="bg-surface min-h-[calc(100vh-80px)] [overflow-wrap:anywhere]" {...usageListing('resource', program.id)}>
       <section className="border-b border-surface-container-highest bg-surface-container-low">
         <div className="mx-auto max-w-6xl px-6 py-10 lg:px-12 lg:py-14">
           {onBack ? (

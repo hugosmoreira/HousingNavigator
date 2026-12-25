@@ -19,6 +19,8 @@ import { useAffordableProperties } from '../hooks/useAffordableProperties';
 import { WAITLIST_TYPE_LABELS } from '../data/affordableHousing';
 import ReportListingLink from '../components/ReportListingLink';
 import { affordablePropertyPath, findWaitlistBySlug, waitlistPath } from '../lib/entityRoutes';
+import { useEffect } from 'react';
+import { recordListingView, usageListing } from '../lib/usage';
 import type { WaitlistStatus } from '../types';
 import { waitlistCounties } from '../utils/waitlistCounties';
 import { waitlistCountyLabels, waitlistCoverageText } from '../utils/waitlistCoverage';
@@ -48,6 +50,7 @@ export default function WaitlistDetail() {
   const { waitlists, settled, error } = useWaitlists();
   const { properties } = useAffordableProperties();
   const waitlist = findWaitlistBySlug(waitlists, slug);
+  useEffect(() => recordListingView('waitlist', waitlist?.id), [waitlist?.id]);
 
   const lookup = useListingLookup(WAITLIST_LISTINGS, slug, waitlist, settled);
   if (lookup === 'loading') return <RouteLoading />;
@@ -67,7 +70,7 @@ export default function WaitlistDetail() {
     : undefined;
 
   return (
-    <div className="bg-surface min-h-[calc(100vh-80px)]">
+    <div className="bg-surface min-h-[calc(100vh-80px)]" {...usageListing('waitlist', waitlist.id)}>
       <section className="border-b border-surface-container-highest bg-surface-container-low">
         <div className="mx-auto max-w-5xl px-6 py-10 lg:px-12 lg:py-14">
           <Link

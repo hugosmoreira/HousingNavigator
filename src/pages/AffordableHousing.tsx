@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { recordCountyFilter } from '../lib/usage';
 import { Building2, Info, Search, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import AffordablePropertyCard from '../components/AffordablePropertyCard';
@@ -10,6 +11,11 @@ export default function AffordableHousing() {
   const { properties, loading, error } = useAffordableProperties();
   const [query, setQuery] = useState('');
   const [location, setLocation] = useState('all');
+  // Daily total of county filter uses (migration 0036). Only the county and state are sent.
+  useEffect(() => {
+    const [state, county] = location.split(':');
+    if (location !== 'all') recordCountyFilter('properties', county, state);
+  }, [location]);
   const [bedroom, setBedroom] = useState<BedroomType | 'all'>('all');
   const [openOnly, setOpenOnly] = useState(false);
 

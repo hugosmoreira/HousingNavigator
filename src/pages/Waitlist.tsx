@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowUpRight,
   CheckCircle2,
@@ -18,6 +18,7 @@ import ShowMore from '../components/ShowMore';
 import { useUserData } from '../auth/UserDataContext';
 import { WAITLIST_TYPE_LABELS, WAITLIST_TYPES } from '../data/affordableHousing';
 import { waitlistPath } from '../lib/entityRoutes';
+import { recordCountyFilter, usageListing } from '../lib/usage';
 import { waitlistServesCounty } from '../utils/waitlistCounties';
 import {
   waitlistCountyLabels,
@@ -100,6 +101,8 @@ export default function Waitlist() {
   const [toggleError, setToggleError] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [county, setCounty] = useState<string | 'all'>('all');
+  // Daily total of county filter uses (migration 0036). Only the county name is sent.
+  useEffect(() => { if (county !== 'all') recordCountyFilter('waitlists', county); }, [county]);
   const [waitlistType, setWaitlistType] = useState<WaitlistType | 'all'>('all');
 
   // Every county a list serves, not only its main county.
@@ -280,6 +283,7 @@ export default function Waitlist() {
             return (
               <div
                 key={wl.id}
+                {...usageListing('waitlist', wl.id)}
                 className="bg-surface-container-lowest rounded-2xl p-6 shadow-sm border border-surface-container-highest flex flex-col hover:border-outline-variant/30 transition-colors"
               >
                 <div className="flex justify-between items-start mb-4 gap-4">

@@ -20,6 +20,7 @@ const AdminAlertsLog = lazy(() => import('./pages/AdminAlertsLog'));
 const AdminReviewQueue = lazy(() => import('./pages/AdminReviewQueue'));
 const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
 const AdminUsers = lazy(() => import('./pages/AdminUsers'));
+const AdminUsage = lazy(() => import('./pages/AdminUsage'));
 
 function ProtectedAdminRoute({ children }: { children: ReactNode }) {
   return <RequireAdmin>{children}</RequireAdmin>;
@@ -129,6 +130,14 @@ export default function AdminApp() {
               element={
                 <ProtectedAdminRoute>
                   <AdminReviewQueue />
+                </ProtectedAdminRoute>
+              }
+            />
+            <Route
+              path="usage"
+              element={
+                <ProtectedAdminRoute>
+                  <AdminUsage />
                 </ProtectedAdminRoute>
               }
             />

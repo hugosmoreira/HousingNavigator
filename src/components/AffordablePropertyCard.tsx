@@ -17,6 +17,7 @@ import {
   BEDROOM_LABELS,
 } from '../data/affordableHousing';
 import { affordablePropertyPath } from '../lib/entityRoutes';
+import { usageListing } from '../lib/usage';
 import { propertyCheckedDate } from '../lib/listingAge';
 import type { AffordableProperty, WaitlistStatus } from '../types';
 
@@ -49,7 +50,7 @@ export default function AffordablePropertyCard({ property }: { property: Afforda
   const checked = formatDate(property.waitlist_last_checked || property.last_verified);
 
   return (
-    <article className="flex h-full flex-col rounded-2xl border border-surface-container-highest bg-surface-container-lowest p-5 shadow-sm transition-all hover:border-primary/35 hover:shadow-md sm:p-6">
+    <article className="flex h-full flex-col rounded-2xl border border-surface-container-highest bg-surface-container-lowest p-5 shadow-sm transition-all hover:border-primary/35 hover:shadow-md sm:p-6" {...usageListing('property', property.id)}>
       <header className="mb-4 flex flex-wrap items-center gap-2">
         <span className="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">
           {AFFORDABLE_PROPERTY_TYPE_LABELS[property.property_type]}
