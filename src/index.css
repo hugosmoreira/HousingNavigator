@@ -63,3 +63,13 @@ body {
   background-color: var(--color-background);
   color: var(--color-on-background);
 }
+
+/* Paper: the page frame is hidden (see Layout.tsx) and the page is white. */
+@media print {
+  @page {
+    margin: 12mm;
+  }
+  body {
+    background-color: #fff;
+  }
+}

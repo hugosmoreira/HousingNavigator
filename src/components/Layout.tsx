@@ -16,6 +16,7 @@ const FOOTER_LINKS = [
   ['Terms of Service', '/terms/'],
   ['Help Center', '/help/'],
   ['Accessibility', '/accessibility/'],
+  ['For organizations', '/for-organizations/'],
   ['Contact', '/contact/'],
 ];
 
@@ -98,13 +99,13 @@ export default function Layout() {
       {/* Skip link for keyboard / screen-reader users */}
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:absolute focus:z-[60] focus:top-3 focus:left-3 focus:bg-primary focus:text-on-primary focus:px-4 focus:py-2 focus:rounded-full focus:font-semibold focus:text-sm"
+        className="sr-only focus:not-sr-only focus:absolute focus:z-[60] focus:top-3 focus:left-3 focus:bg-primary focus:text-on-primary focus:px-4 focus:py-2 focus:rounded-full focus:font-semibold focus:text-sm print:hidden"
       >
         Skip to content
       </a>
 
       {/* TopNavBar */}
-      <nav className="sticky top-0 w-full z-50 bg-surface/80 backdrop-blur-xl border-b border-surface-container-highest transition-all duration-300">
+      <nav className="sticky top-0 w-full z-50 bg-surface/80 backdrop-blur-xl border-b border-surface-container-highest transition-all duration-300 print:hidden">
         <div className="flex justify-between items-center h-20 px-6 lg:px-12 max-w-7xl mx-auto">
           <Link to="/" className="text-[1.35rem] font-extrabold font-headline text-on-surface tracking-tight flex items-center gap-2">
             <Home className="w-[1.125rem] h-[1.125rem] text-primary" fill="currentColor" />
@@ -231,7 +232,7 @@ export default function Layout() {
       </main>
 
       {/* Footer */}
-      <footer className={`bg-surface w-full py-16 border-t border-surface-container-highest mt-auto ${fullBleed ? 'hidden' : ''}`}>
+      <footer className={`bg-surface w-full py-16 border-t border-surface-container-highest mt-auto print:hidden ${fullBleed ? 'hidden' : ''}`}>
         <div className="flex flex-col md:flex-row justify-between items-center gap-8 px-6 lg:px-12 max-w-7xl mx-auto">
           <div className="flex flex-col items-center md:items-start gap-2">
             <span className="font-headline font-bold text-on-surface text-lg tracking-tight">Housing Navigator</span>

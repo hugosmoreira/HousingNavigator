@@ -15,6 +15,7 @@ const applicationRoutes = [
   '/help',
   '/accessibility',
   '/contact',
+  '/for-organizations',
   '/login',
   '/signup',
   '/forgot-password',

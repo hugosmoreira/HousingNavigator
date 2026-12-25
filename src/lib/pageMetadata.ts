@@ -88,6 +88,12 @@ export const INDEXABLE_PAGE_METADATA: Record<string, PageMetadata> = {
       'Tell Housing Navigator about a wrong or out-of-date listing, a missing program or waiting list, or a problem using the site.',
     index: true,
   },
+  '/for-organizations': {
+    title: 'For housing and service organizations | Housing Navigator',
+    description:
+      'For staff of housing and service organizations: check your listing, tell us about a change, and print a county sheet for the people you serve.',
+    index: true,
+  },
   '/privacy': {
     title: 'Privacy policy | Housing Navigator',
     description: 'Learn what Housing Navigator collects and how information is handled.',
