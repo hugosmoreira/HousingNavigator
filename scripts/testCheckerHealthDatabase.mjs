@@ -1,4 +1,4 @@
-// Isolated real PostgreSQL (PGlite) tests for checker health (migration 0032).
+// Isolated real PostgreSQL (PGlite) tests for checker health (migrations 0032 and 0035).
 // Never connects to Supabase. pg_cron and Vault are absent here, so 0032 must degrade to warnings.
 import { PGlite } from '@electric-sql/pglite';
 import { readFileSync } from 'node:fs';
@@ -436,5 +436,22 @@ await test('the window can be changed and is capped',async()=>{
   assert.equal(r.waitlist.ok,7,'includes the confirmation from 30 hours ago');
   assert.equal((await asRole('service_role','',()=>scalar('select checker_health_report(100000)'))).window_hours,168);
   assert.equal((await asRole('service_role','',()=>scalar('select checker_health_report(0)'))).window_hours,1);
+});
+// ---------- 7. migration 0035: the page of a suggestion ----------
+await test('migration 0035 applies, twice, and leaves old suggestions without a page hash',async()=>{
+  const before=await scalar('select count(*)::int from waitlist_status_suggestions');
+  assert.ok(before>0,'there is a suggestion from before 0035');
+  await db.exec(read('0035_suggestion_page_hash.sql'));
+  await db.exec(read('0035_suggestion_page_hash.sql'));
+  assert.equal(await scalar('select count(*)::int from waitlist_status_suggestions'),before);
+  assert.equal(await scalar('select count(*)::int from waitlist_status_suggestions where page_hash is not null'),0);
+});
+await test('the service role stores the page hash; admins read it; nobody else reads or writes it',async()=>{
+  await asRole('service_role','',()=>db.query("update waitlist_status_suggestions set page_hash='abc' where waitlist_id='pending'"));
+  const seen=await asRole('authenticated',adminId,()=>rows("select page_hash from waitlist_status_suggestions where waitlist_id='pending'"));
+  assert.equal(seen[0].page_hash,'abc');
+  assert.equal((await asRole('authenticated',userId,()=>rows('select page_hash from waitlist_status_suggestions'))).length,0);
+  await rejects(()=>asRole('anon','',()=>rows('select page_hash from waitlist_status_suggestions')),/permission denied/i,'anon');
+  await rejects(()=>asRole('authenticated',adminId,()=>db.query("update waitlist_status_suggestions set page_hash='x'")),/permission denied/i,'admins do not write it');
 });
 console.log(passed+' checker health database tests passed');
