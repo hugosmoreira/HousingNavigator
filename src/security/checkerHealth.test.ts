@@ -372,6 +372,7 @@ describe('checker-health Edge Function', () => {
       '../../supabase/functions/_shared/checkFailureReasons.ts', '../../supabase/functions/_shared/waitlistPageReuse.ts',
       '../../supabase/functions/_shared/internalSecret.ts', '../../supabase/migrations/0032_checker_health.sql',
       '../../docs/CHECKER_HEALTH.md', '../admin/handChecks.ts', '../admin/components/HandCheckList.tsx',
+      '../../supabase/functions/_shared/waitlistClassifierPrompt.ts', '../../supabase/migrations/0035_suggestion_page_hash.sql',
     ];
     for (const file of files) {
       const text = readFileSync(new URL(file, import.meta.url), 'utf8');
