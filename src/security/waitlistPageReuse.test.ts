@@ -253,6 +253,10 @@ describe('what the AI is told', () => {
     expect(WAITLIST_CLASSIFIER_SYSTEM).toMatch(/opening date that has passed means the list has opened/);
     expect(WAITLIST_CLASSIFIER_SYSTEM).toMatch(/window whose end date has passed is closed/);
     expect(WAITLIST_CLASSIFIER_SYSTEM).toMatch(/pause in handing out vouchers[\s\S]+does not make the list closed or limited/);
+    // A preference in list order is not a limit on who may apply.
+    expect(WAITLIST_CLASSIFIER_SYSTEM).toMatch(/A preference only changes the order of the list[\s\S]+the list is open, not limited/);
+    expect(WAITLIST_CLASSIFIER_SYSTEM).toMatch(/Answer limited only when the page says that only some people may apply/);
+    expect(WAITLIST_CLASSIFIER_SYSTEM).not.toMatch(/only a preference group/);
   });
 
   it('sends those instructions and the date with every AI read', async () => {

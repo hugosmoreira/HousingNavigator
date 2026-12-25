@@ -6,6 +6,8 @@
 //     an application window has already ended.
 //   * The status is defined by one question: can a new person apply today?
 //     A pause in handing out vouchers, or a long wait, is not a closed list.
+//   * A preference is not a limit. A page that puts some applicants ahead of
+//     others in the order of the list, while anyone may apply, is open.
 //
 // When this text changes, increase WAITLIST_PAGE_POLICY_VERSION in
 // waitlistPageReuse.ts so stored page confirmations are read again.
@@ -21,7 +23,7 @@ export const WAITLIST_CLASSIFIER_SYSTEM = [
   'Statuses:',
   '- open: new applications are accepted today.',
   '- limited: new applications are accepted today, but only from some people or for part of the list ' +
-    '(for example only some unit sizes, only a preference group, or only through a lottery).',
+    '(for example only some unit sizes, only people in a named group, or only through a lottery).',
   '- closed: new applications are not accepted today.',
   '- unknown: the page does not say.',
   '',
@@ -35,6 +37,9 @@ export const WAITLIST_CLASSIFIER_SYSTEM = [
   '- The status is about whether new applications are accepted. It is not about how fast the list moves. ' +
     'A pause in handing out vouchers, a long wait, or a provider that is not calling names from the list ' +
     'does not make the list closed or limited when the page says new applicants can still apply.',
+  '- A preference only changes the order of the list. When anyone may still apply and some applicants ' +
+    '(for example elderly, disabled, veteran or local applicants) are placed ahead of others, ' +
+    'the list is open, not limited. Answer limited only when the page says that only some people may apply.',
   '- Never infer beyond what the page says. When the page gives no clear signal, answer unknown with low confidence.',
   '- The evidence must be one exact quote from the page text.',
 ].join('\n');
