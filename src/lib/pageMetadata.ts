@@ -94,6 +94,12 @@ export const INDEXABLE_PAGE_METADATA: Record<string, PageMetadata> = {
       'For staff of housing and service organizations: check your listing, tell us about a change, and print a county sheet for the people you serve.',
     index: true,
   },
+  '/delete-account': {
+    title: 'Delete your account | Housing Navigator',
+    description:
+      'How to delete your Housing Navigator account in the app, on the website or by email, what is deleted and what is kept.',
+    index: true,
+  },
   '/privacy': {
     title: 'Privacy policy | Housing Navigator',
     description: 'Learn what Housing Navigator collects and how information is handled.',

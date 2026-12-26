@@ -98,6 +98,28 @@ Successful invitations, blocks, unblocks, and deletions are recorded in
 `admin_user_actions`. Administrator accounts are protected from block/delete
 operations in this interface.
 
+## Self-service account deletion
+
+The `delete-account` Edge Function lets a signed-in person delete their own
+account, from the mobile app (Account → Delete my account) and from the
+website dashboard. Apple and Google require this of any app with accounts.
+The public page `/delete-account/` says what is deleted and what is kept.
+
+The function checks the caller's token itself, refuses administrator and
+blocked accounts, deletes the Auth user, and answers `{"deleted":true}` only
+after it has read `profiles`, `saved_resources` and `waitlist_alerts` and
+found no row left. The rows go through `on delete cascade` on `auth.users`
+(migration 0004), so no migration is needed. It needs no secret beyond the
+Supabase defaults and logs nothing personal.
+
+```bash
+supabase functions deploy delete-account --no-verify-jwt
+```
+
+The request rules are in `supabase/functions/_shared/accountDeletion.ts`
+(tests: `src/security/accountDeletion.test.ts`); the cascade is proved on the
+real migration by `scripts/testAccountDeletionDatabase.mjs`.
+
 ## Property address lookup
 
 The `geocode-address` Edge Function powers *Find on map* in the affordable
