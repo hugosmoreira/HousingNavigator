@@ -184,11 +184,46 @@ Two changes fix this.
   is only for a page that says only some people may apply. This rule was added
   after the first real run: a page gave elderly and disabled applicants a
   preference, and the checker suggested "limited".
+- The quote must be one continuous piece of the page text, copied exactly.
+  The AI may not join two places, shorten with "..." or tidy the text.
 
-Each time the instructions change, `WAITLIST_PAGE_POLICY_VERSION` goes up. It
-is now 3. The AI reads every page again once. After that, unchanged pages are
+Each time the instructions or the page text clean-up change,
+`WAITLIST_PAGE_POLICY_VERSION` goes up. It is now 4. The AI reads every page
+again once. After that, unchanged pages are
 free again. A new version also changes every page hash, so a suggestion that
 was rejected under the old instructions can be suggested once more.
+
+**An answer whose quote is not on the page.** The AI must give a quote, and
+the checker looks for that quote in the page text. When it is not there, the
+answer is not used: the result is "not sure", and the status and its date stay
+as they are. This check is strict on purpose. It stops an invented quote.
+
+Two things were wrong around it, and both are fixed:
+
+- The page text was sometimes damaged. Character codes such as `&#160;` stayed
+  in the text, and a styling tag in the middle of a word left a gap
+  ("Publ ic Notice"). A correct quote could never match such text. The
+  clean-up is now in `supabase/functions/_shared/waitlistPageText.ts`: codes
+  become characters, styling tags leave no gap, invisible characters are
+  removed, and curly quote marks become straight ones. The quote check itself
+  did not change.
+- Nothing was recorded. Now the log row has the reason `quote_not_found`, and
+  its error text shows what the AI answered and the start of its quote, for
+  example: `The AI answered closed (confidence 0.95), but its quote is not in
+  the page text: "..."`. The admin sees this text next to the waitlist. In the
+  health numbers the row still counts as "uncertain".
+
+To find these rows in the SQL editor:
+
+```sql
+select waitlist_id, checked_at, error
+from public.waitlist_status_checks
+where reason = 'quote_not_found'
+order by checked_at desc
+limit 50;
+```
+
+The resource checker has its own page text code. It was not changed here.
 
 **2. A rejected suggestion is remembered.** Migration `0035` adds
 `waitlist_status_suggestions.page_hash`. When a person rejects a suggestion,
