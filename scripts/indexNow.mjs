@@ -22,6 +22,7 @@ const exactPageRoutes = new Map([
   ['src/pages/Accessibility.tsx', '/accessibility'],
   ['src/pages/Contact.tsx', '/contact'],
   ['src/pages/ForOrganizations.tsx', '/for-organizations'],
+  ['src/pages/DeleteAccount.tsx', '/delete-account'],
 ]);
 
 const ignoredPatterns = [
