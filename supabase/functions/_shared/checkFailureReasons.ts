@@ -51,6 +51,7 @@ export const CHECK_REASON_LABELS: Record<string, string> = {
   compare_failed: 'The AI answer could not be used.',
   page_unchanged: 'The page did not change. No AI call was needed.',
   rejected_before: 'A person already rejected this change for the same page text.',
+  quote_not_found: 'The AI answered, but its quote is not in the page text. The answer was not used.',
   // Older log rows have no reason. They only have the action or outcome name.
   confirmed: 'The status was confirmed.',
   suggested: 'A possible status change was found.',
@@ -88,6 +89,21 @@ export class AiServiceError extends Error {
     this.reason = reason;
     this.status = status;
   }
+}
+
+/**
+ * The log text for an AI answer that was not used because its quote is not in
+ * the page text. It keeps the answer and the start of the quote, so a person
+ * can see whether the AI or our page text was at fault.
+ */
+export function quoteNotFoundMessage(status: string, confidence: number, quote: string): string {
+  const shortStatus = status.replace(/[^a-z_]/gi, '').slice(0, 20) || 'nothing';
+  const shortQuote = quote.replace(/\s+/g, ' ').trim();
+  const shown = shortQuote.length > 200 ? `${shortQuote.slice(0, 200)}...` : shortQuote;
+  const amount = Number.isFinite(confidence) ? Math.min(1, Math.max(0, confidence)).toFixed(2) : '0.00';
+  return shown
+    ? `The AI answered ${shortStatus} (confidence ${amount}), but its quote is not in the page text: "${shown}"`
+    : `The AI answered ${shortStatus} (confidence ${amount}) and gave no quote.`;
 }
 
 /** The AI answered, but the answer could not be used (cut off, empty, or not valid JSON). Not a service problem. */

@@ -6,7 +6,7 @@
 // reads the page again at least every WAITLIST_REUSE_MAX_DAYS days.
 
 /** Increase when the classifier prompt or page clean-up changes, so old hashes stop matching. */
-export const WAITLIST_PAGE_POLICY_VERSION = 3;
+export const WAITLIST_PAGE_POLICY_VERSION = 4;
 /** The longest time a stored confirmation may be reused before the AI must read the page again. */
 export const WAITLIST_REUSE_MAX_DAYS = 7;
 

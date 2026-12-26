@@ -66,10 +66,12 @@ import {
   aiServiceProblem,
   CHECK_REASON_LABELS,
   pageFailure,
+  quoteNotFoundMessage,
   safeAiFailureMessage,
   type AiServiceProblem,
 } from '../_shared/checkFailureReasons.ts';
 import { scheduledRunPause } from '../_shared/checkerHealth.ts';
+import { waitlistPageText } from '../_shared/waitlistPageText.ts';
 import {
   canReuseWaitlistConfirmation,
   waitlistPageHash,
@@ -103,6 +105,8 @@ interface Classification {
   confidence: number;
   evidence: string;
   evidenceVerified: boolean;
+  /** What the AI answered when its quote was not found in the page text. Recorded, never acted on. */
+  discarded?: { status: string; confidence: number; quote: string };
 }
 
 type CheckAction =
@@ -162,29 +166,6 @@ async function timingSafeEqual(a: string, b: string): Promise<boolean> {
   return diff === 0;
 }
 
-// Crude but dependency-free HTML -> text. Good enough for classification:
-// the model tolerates leftover noise far better than a fetch tolerates a
-// heavyweight parser dependency in an edge runtime.
-function htmlToText(html: string): string {
-  return html
-    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
-    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
-    .replace(/<noscript[\s\S]*?<\/noscript>/gi, ' ')
-    .replace(/<svg[\s\S]*?<\/svg>/gi, ' ')
-    .replace(/<!--[\s\S]*?-->/g, ' ')
-    .replace(/<(br|\/p|\/div|\/li|\/h[1-6]|\/tr)[^>]*>/gi, '\n')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/&amp;/gi, '&')
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>')
-    .replace(/&quot;/gi, '"')
-    .replace(/&#0?39;/g, "'")
-    .replace(/[ \t]+/g, ' ')
-    .replace(/\s*\n\s*/g, '\n')
-    .trim();
-}
-
 async function fetchPageText(url: string, appUrl: string): Promise<string> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
@@ -196,7 +177,8 @@ async function fetchPageText(url: string, appUrl: string): Promise<string> {
         'Accept': 'text/html,application/xhtml+xml',
       },
     });
-    return htmlToText(text).slice(0, MAX_PAGE_CHARS);
+    // HTML to text: _shared/waitlistPageText.ts.
+    return waitlistPageText(text).slice(0, MAX_PAGE_CHARS);
   } finally {
     clearTimeout(timer);
   }
@@ -267,7 +249,16 @@ async function classifyPage(
   const parsed = JSON.parse(textBlock.text) as Omit<Classification, 'evidenceVerified'>;
   const evidence = verifyEvidenceQuote(pageText, String(parsed.evidence ?? ''));
   if (parsed.status !== 'unknown' && !evidence) {
-    return { status: 'unknown', confidence: 0, evidence: '', evidenceVerified: false };
+    // The quote is not on the page, so the answer is not used. It is kept for
+    // the log, so a person can see what happened.
+    return {
+      status: 'unknown', confidence: 0, evidence: '', evidenceVerified: false,
+      discarded: {
+        status: String(parsed.status),
+        confidence: Math.min(1, Math.max(0, Number(parsed.confidence) || 0)),
+        quote: String(parsed.evidence ?? ''),
+      },
+    };
   }
   return {
     status: parsed.status,
@@ -406,6 +397,12 @@ async function checkOne(
         confidence: result.confidence,
         evidence: result.evidence,
         evidence_verified: result.evidenceVerified,
+        ...(result.discarded
+          ? {
+              reason: 'quote_not_found',
+              error: quoteNotFoundMessage(result.discarded.status, result.discarded.confidence, result.discarded.quote),
+            }
+          : {}),
       };
 
   // The URL works and the page was readable — clear the failure counter.

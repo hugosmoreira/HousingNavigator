@@ -6,6 +6,9 @@
 //     an application window has already ended.
 //   * The status is defined by one question: can a new person apply today?
 //     A pause in handing out vouchers, or a long wait, is not a closed list.
+//   * The quote must be one continuous piece of the page, copied exactly. A
+//     quote that joins two places, or tidies the text, is not found on the
+//     page, and then the answer is not used.
 //   * A preference is not a limit. A page that puts some applicants ahead of
 //     others in the order of the list, while anyone may apply, is open.
 //
@@ -41,7 +44,9 @@ export const WAITLIST_CLASSIFIER_SYSTEM = [
     '(for example elderly, disabled, veteran or local applicants) are placed ahead of others, ' +
     'the list is open, not limited. Answer limited only when the page says that only some people may apply.',
   '- Never infer beyond what the page says. When the page gives no clear signal, answer unknown with low confidence.',
-  '- The evidence must be one exact quote from the page text.',
+  '- The evidence must be one exact quote: one continuous piece of the page text, copied character for character. ' +
+    'Do not join text from two places. Do not shorten it with "...". Do not fix spelling, spacing or punctuation. ' +
+    'Choose a short piece, one sentence or one table row, that shows the status of the named list.',
 ].join('\n');
 
 /** Today's date as the AI sees it, for example "2026-12-24 (Thursday, December 24, 2026)". */

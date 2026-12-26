@@ -9,6 +9,7 @@ import {
   waitlistPageStateAfterRead,
   wasRejectedForSamePage,
 } from '../../supabase/functions/_shared/waitlistPageReuse.ts';
+import { CHECK_REASON_LABELS, quoteNotFoundMessage } from '../../supabase/functions/_shared/checkFailureReasons.ts';
 import {
   WAITLIST_CLASSIFIER_SYSTEM,
   waitlistClassifierMessage,
@@ -225,6 +226,63 @@ describe('waitlist checker: unchanged page', () => {
 });
 
 // ---------------------------------------------------------------------------
+// An answer whose quote is not on the page (December 2026)
+// ---------------------------------------------------------------------------
+
+describe('waitlist checker: a quote that is not on the page', () => {
+  it('does not use the answer, and records what the AI said', async () => {
+    const harness = checker();
+    harness.answer('open', 0.9, 'The waiting list   is now open to everyone.');
+    expect(await harness.run()).toMatchObject({ uncertain: 1, suggested: 0, confirmed: 0 });
+    expect(harness.checks()[0]).toMatchObject({
+      action: 'uncertain', reason: 'quote_not_found', detected_status: 'unknown', confidence: 0,
+      evidence: '', evidence_verified: false,
+      error: 'The AI answered open (confidence 0.90), but its quote is not in the page text: "The waiting list is now open to everyone."',
+    });
+    // Nothing else changes: no suggestion, no new date, no stored page.
+    expect(harness.database.tables.waitlist_status_suggestions).toHaveLength(0);
+    expect(harness.row()).toMatchObject({ status: 'closed', last_checked: '2020-01-01', check_page_hash: null });
+  });
+
+  it('records it even when the AI agrees with the recorded status', async () => {
+    const harness = checker();
+    harness.answer('closed', 0.95, 'All waiting lists are closed.');
+    expect(await harness.run()).toMatchObject({ uncertain: 1, confirmed: 0 });
+    expect(harness.checks()[0]).toMatchObject({ action: 'uncertain', reason: 'quote_not_found' });
+    expect(harness.row().last_checked).toBe('2020-01-01');
+  });
+
+  it('gives no reason when the AI itself says the page does not say', async () => {
+    const harness = checker();
+    harness.answer('unknown', 0.2, '');
+    expect(await harness.run()).toMatchObject({ uncertain: 1 });
+    expect(harness.checks()[0]).not.toHaveProperty('reason');
+    expect(harness.checks()[0]).not.toHaveProperty('error');
+  });
+
+  it('writes a short, plain log text', () => {
+    expect(quoteNotFoundMessage('closed', 0.95, 'x'.repeat(300))).toBe(
+      `The AI answered closed (confidence 0.95), but its quote is not in the page text: "${'x'.repeat(200)}..."`,
+    );
+    expect(quoteNotFoundMessage('open', 2, '')).toBe('The AI answered open (confidence 1.00) and gave no quote.');
+    expect(quoteNotFoundMessage('<b>open</b>\n', Number.NaN, ' a\n b ')).toBe(
+      'The AI answered bopenb (confidence 0.00), but its quote is not in the page text: "a b"',
+    );
+    expect(CHECK_REASON_LABELS.quote_not_found).toMatch(/quote is not in the page text/);
+  });
+
+  it('confirms a page whose words are split by styling tags, which used to fail', async () => {
+    const harness = checker();
+    harness.setPage(`<html><body><h2><span>Appl</span><span>ications are&#160;</span><b>closed</b>.</h2><p>${
+      'Please contact the housing authority for information about this waiting list and application requirements. '.repeat(5)
+    }</p></body></html>`);
+    harness.answer('closed', 0.95, 'Applications are closed.');
+    expect(await harness.run()).toMatchObject({ confirmed: 1, uncertain: 0 });
+    expect(harness.checks()[0]).toMatchObject({ action: 'confirmed', evidence: 'Applications are closed.', evidence_verified: true });
+  });
+});
+
+// ---------------------------------------------------------------------------
 // What the AI is told (wrong suggestions that kept coming back, December 2026)
 // ---------------------------------------------------------------------------
 
@@ -257,6 +315,9 @@ describe('what the AI is told', () => {
     expect(WAITLIST_CLASSIFIER_SYSTEM).toMatch(/A preference only changes the order of the list[\s\S]+the list is open, not limited/);
     expect(WAITLIST_CLASSIFIER_SYSTEM).toMatch(/Answer limited only when the page says that only some people may apply/);
     expect(WAITLIST_CLASSIFIER_SYSTEM).not.toMatch(/only a preference group/);
+    // The quote must be findable on the page, so it must be one piece, copied exactly.
+    expect(WAITLIST_CLASSIFIER_SYSTEM).toMatch(/one continuous piece of the page text, copied character for character/);
+    expect(WAITLIST_CLASSIFIER_SYSTEM).toMatch(/Do not join text from two places/);
   });
 
   it('sends those instructions and the date with every AI read', async () => {
