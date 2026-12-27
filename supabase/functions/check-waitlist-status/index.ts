@@ -20,9 +20,13 @@
 //        * AUTOMATIC CHANGES (migration 0037): when automatic changes are on,
 //          the quote was found on the page, the confidence is high, and a
 //          second read at least half a day later says the same, the checker
-//          applies the change itself through the database function
-//          auto_apply_waitlist_suggestion. The rules are in
-//          _shared/waitlistAutoApply.ts. Nothing is applied on one read.
+//          asks a SECOND, STRONGER READER (CLAUDE_VERIFY_MODEL) to read the
+//          same page. Only when it finds the same change does the checker
+//          apply it, through the database function
+//          auto_apply_waitlist_suggestion. When the second reader finds the
+//          recorded status instead, the suggestion is rejected and
+//          remembered. The rules are in _shared/waitlistAutoApply.ts.
+//          Nothing is applied on one read, or by the first reader alone.
 //          The status change fires the existing alert pipeline (0009/0010),
 //          the same as an approval by a person.
 //        * unsure / unreadable   -> log only.
@@ -54,6 +58,8 @@
 //   supabase functions deploy check-waitlist-status --no-verify-jwt
 //   supabase secrets set ANTHROPIC_API_KEY=...
 //   supabase secrets set CLAUDE_MODEL=<model>                 # optional; default claude-haiku-5-5
+//   supabase secrets set CLAUDE_VERIFY_MODEL=<model>          # optional; default claude-opus-5-6.
+//     The second reader. It runs only when a change is about to be applied.
 //   (INTERNAL_TRIGGER_SECRET, APP_URL, RESEND_* are shared with
 //   send-waitlist-alert; see migration 0012 header for the Vault URL.)
 
@@ -70,6 +76,7 @@ import { isMeaningfulUpgrade, type WaitlistStatus } from '../_shared/waitlistTra
 import {
   agreeingSince,
   autoApplyDecision,
+  secondReaderVerdict,
   autoChangeLine,
   autoStatusNote,
   SUGGESTION_EXPIRE_DAYS,
@@ -143,6 +150,8 @@ interface RunState {
   serviceReason: string | null;
   /** Automatic changes are switched on (public.checker_automation, migration 0037). */
   autoApply: boolean;
+  /** The stronger model that must agree before a status is changed. */
+  verifyModel: string;
 }
 
 // Tunables. Confidence gates are deliberately conservative: a wrong "open"
@@ -237,26 +246,35 @@ const CLASSIFICATION_SCHEMA = {
   additionalProperties: false,
 } as const;
 
+// `secondReader` is the stronger model that reads a page again before a status
+// is changed. Same instructions and same question, so its answer is its own
+// reading and not an opinion about the first answer. It gets more room and is
+// told to think harder; it runs a few times a week at most.
 async function classifyPage(
   anthropic: Anthropic,
   model: string,
   wl: CheckableWaitlist,
   pageText: string,
+  secondReader = false,
 ): Promise<Classification> {
   const response = await anthropic.messages.create({
     model,
     // Room for the short JSON answer plus the thinking that current models do by default.
-    max_tokens: 4096,
+    max_tokens: secondReader ? 16000 : 4096,
     // The instructions, and today's date in the message: _shared/waitlistClassifierPrompt.ts.
     system: WAITLIST_CLASSIFIER_SYSTEM,
     messages: [{ role: 'user', content: waitlistClassifierMessage(wl, pageText) }],
     output_config: {
+      ...(secondReader ? { effort: 'high' } : {}),
       format: { type: 'json_schema', schema: CLASSIFICATION_SCHEMA },
     },
   });
 
   if (response.stop_reason === 'refusal') {
     throw new Error('classifier refused the request');
+  }
+  if (response.stop_reason === 'schema_enforcement_failed') {
+    throw new Error('classifier answer did not match the schema');
   }
   if (response.stop_reason === 'max_tokens') {
     throw new Error('classifier output truncated');
@@ -566,11 +584,70 @@ async function checkOne(
         .limit(1)
         .maybeSingle();
       if (autoApplyDecision({ ...decisionInput, lastAuto: lastAuto as LastAutoChange | null }) === 'apply') {
+        // ---- Second reader ------------------------------------------------
+        // The first reader can be wrong twice in a row: in December 2026 it
+        // read "Waitlists Open: February 2, 2026" as closed on two days. So a
+        // stronger model reads the same page before anything changes. Any
+        // failure here means "not sure", and nothing is applied.
+        let second: Classification | null = null;
+        let secondError = '';
+        if (anthropic) {
+          try {
+            second = await classifyPage(anthropic, run.verifyModel, wl, pageText, true);
+          } catch (err) {
+            secondError = safeAiFailureMessage(err);
+          }
+        } else {
+          secondError = CHECK_REASON_LABELS.ai_auth;
+        }
+        const verdict = secondReaderVerdict(second, wl.status, detected);
+
+        if (verdict === 'keeps_recorded' && second) {
+          // The stronger reader says the recorded status is right. That is a
+          // confirmation, and the suggestion is rejected with its page hash, so
+          // the same page text is not suggested again (migration 0035).
+          await admin
+            .from('waitlist_status_suggestions')
+            .update({ status: 'rejected', reviewed_at: now, updated_at: now, page_hash: pageHash })
+            .eq('id', pending.id);
+          await admin
+            .from('waitlists')
+            .update({
+              last_checked: now.slice(0, 10),
+              ...(wl.check_failures > 0 ? { check_failures: 0 } : {}),
+              ...waitlistPageStateAfterRead(true, pageHash, wl.status, second.evidence, now),
+            })
+            .eq('id', wl.id);
+          await log('confirmed', {
+            detected_status: wl.status,
+            confidence: second.confidence,
+            evidence: second.evidence,
+            evidence_verified: true,
+            reason: 'second_reader_kept',
+            error: `The first reader said ${detected}. The second reader read the page as ${wl.status}. Nothing was changed.`,
+          });
+          return { waitlistId: wl.id, action: 'confirmed', newSuggestion: false };
+        }
+
+        if (verdict !== 'agrees' || !second) {
+          if (Object.keys(clearFailures).length > 0) {
+            await admin.from('waitlists').update(clearFailures).eq('id', wl.id);
+          }
+          await log('suggested', {
+            ...shared,
+            reason: 'second_reader_unsure',
+            error: secondError
+              ? `The second reader could not be asked: ${secondError}`
+              : `The second reader answered ${second?.status ?? 'nothing'} (confidence ${second?.confidence ?? 0}). Nothing was changed.`,
+          });
+          return { waitlistId: wl.id, action: 'suggested', newSuggestion: false };
+        }
+
         let outcome: unknown = null;
         try {
           const { data, error } = await admin.rpc('auto_apply_waitlist_suggestion', {
             p_suggestion_id: pending.id,
-            p_note: autoStatusNote(detected, result.evidence),
+            p_note: autoStatusNote(detected, second.evidence),
           });
           if (error) {
             console.error(`[check-waitlist-status] automatic change failed for ${wl.id}: ${error.message}`);
@@ -589,7 +666,7 @@ async function checkOne(
             .from('waitlists')
             .update({
               ...(wl.check_failures > 0 ? { check_failures: 0 } : {}),
-              ...waitlistPageStateAfterRead(true, pageHash, detected, result.evidence, now),
+              ...waitlistPageStateAfterRead(true, pageHash, detected, second.evidence, now),
             })
             .eq('id', wl.id);
           await log('suggested', { ...shared, reason: 'auto_applied' });
@@ -601,7 +678,7 @@ async function checkOne(
               name: wl.program_name ? `${wl.housing_authority}, ${wl.program_name}` : wl.housing_authority,
               previous: wl.status,
               next: detected,
-              evidence: result.evidence,
+              evidence: second.evidence,
               alertsFollowers: isMeaningfulUpgrade(wl.status, detected),
             },
           };
@@ -659,7 +736,8 @@ async function notifyAdmins(
           ? 'Housing Navigator: 1 waitlist status was updated automatically'
           : `Housing Navigator: ${applied.length} waitlist statuses were updated automatically`,
         text: [
-          'The checker read the provider pages twice, at least half a day apart, and updated the site.',
+          'The checker read the provider pages twice, at least half a day apart.',
+          'A second, stronger reader read them again and agreed. The site is updated.',
           'You do not need to do anything.',
           '',
           ...applied.map(autoChangeLine),
@@ -721,6 +799,8 @@ serve(async (req: Request) => {
   const ANTHROPIC_API_KEY = Deno.env.get('ANTHROPIC_API_KEY');
   // The default is the low-cost model. Production sets CLAUDE_MODEL itself.
   const CLAUDE_MODEL = Deno.env.get('CLAUDE_MODEL') ?? 'claude-haiku-5-5';
+  // The second reader: the strongest model, used only when a status is about to change.
+  const CLAUDE_VERIFY_MODEL = Deno.env.get('CLAUDE_VERIFY_MODEL') ?? 'claude-opus-5-6';
 
   if (!SUPABASE_URL || !SERVICE_ROLE_KEY) {
     return json({ error: 'server misconfigured (missing supabase env)' }, 500);
@@ -834,7 +914,7 @@ serve(async (req: Request) => {
   // ---- Run with small concurrency so one slow site can't eat the batch ----
   // The first row goes alone. If our AI service fails, the rest of the run is
   // skipped, so an outage costs one failed call and not one per waitlist.
-  const run: RunState = { serviceReason: null, autoApply };
+  const run: RunState = { serviceReason: null, autoApply, verifyModel: CLAUDE_VERIFY_MODEL };
   const outcomes: CheckOutcome[] = [];
   for (let i = 0; i < targets.length && !run.serviceReason; ) {
     const chunk = targets.slice(i, i + (i === 0 ? 1 : CONCURRENCY));

@@ -113,6 +113,9 @@ now apply clear changes by themselves.
 - A later read, at least **12 hours** after the first, found the same change.
 - The AI's quote is in the page text, and its confidence is **0.9** or more.
 - A person did not set this same change back in the last **30 days**.
+- A **second, stronger reader** reads the same page and finds the same change,
+  also with a quote that is on the page and confidence 0.9 or more. See "The
+  second reader" below.
 - The waitlist is published and still has the status the suggestion started
   from. The database function checks this again under a row lock.
 
@@ -134,6 +137,44 @@ What happens then:
 A change the checker is less sure about stays a suggestion. You can approve or
 reject it, or ignore it. A suggestion that the checker does not see again for
 14 days is closed (`expired`).
+
+### The second reader
+
+The daily checks use a low-cost AI model. It can be wrong the same way two days
+in a row. On December 26 and 27, 2026 it read this text as **closed**, with
+confidence 0.95 and a quote that was on the page:
+
+> Waitlists Open: February 2, 2026. The Northwest Oregon Housing Authority is
+> now accepting Project-Based Voucher preapplications ...
+
+Two reads and a quote do not stop that. So before a status changes, a stronger
+model reads the same page with the same instructions:
+
+| The second reader says | What happens |
+| --- | --- |
+| The same change, with a quote on the page, confidence 0.9 or more | The change is applied. The public note uses the second reader's quote. |
+| The recorded status, with a quote on the page, confidence 0.9 or more | Nothing changes. The suggestion is rejected and its page is remembered, so the same page text is not suggested again. The date moves, because a strong reader confirmed the status. Log reason: `second_reader_kept`. |
+| Anything else, or no answer | Nothing changes. The suggestion waits and is tried again at the next read. Log reason: `second_reader_unsure`. |
+
+- **Model:** function secret `CLAUDE_VERIFY_MODEL`. Without it the checker uses
+  `claude-opus-5-6`. A wrong model name is safe: the second reader then never
+  answers, and nothing is applied.
+- **Cost:** it runs only when every other rule has passed, so a few times a
+  week at most. One read is one page (at most 12,000 characters) and a short
+  answer, a few cents.
+- **Data:** only the text of a public provider page is sent. `claude-opus-5-6`
+  needs the default 30-day data retention on the AI account.
+- **Failure:** if the AI service fails or refuses, the result is "not sure".
+
+To see what the second reader decided:
+
+```sql
+select waitlist_id, checked_at, action, reason, error
+  from public.waitlist_status_checks
+ where reason in ('auto_applied', 'second_reader_kept', 'second_reader_unsure')
+ order by checked_at desc
+ limit 50;
+```
 
 **If an automatic change is wrong:** open the waitlist in the admin, set the
 status back and fix the note. The checker sees that a person set it back and
@@ -161,7 +202,8 @@ in `complete_resource_source_check()` in migration 0037.
 ### The risk, said plainly
 
 The AI can read a page wrong. Two reads on different days, a quote that must be
-on the page and the confidence limit make this rare, not impossible. A wrong
+on the page, the confidence limit and a second, stronger reader make this rare,
+not impossible. A wrong
 "open" sends followers an email about a list that is closed. The email and the
 public note both point to the official page. Every automatic change is recorded
 and can be set back.
