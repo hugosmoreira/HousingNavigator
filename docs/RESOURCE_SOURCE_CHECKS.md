@@ -109,6 +109,13 @@ inside a disclosure. Its existing behavior is unchanged.
 - ResourceSourceCheckPanel: old/new values, quotes, source link, approval,
   dismissal/manual resolution and separate source-access history.
 
+Since migration 0037 the checker applies some results by itself: it sets the
+"last verified" date when the page still matches, and it applies a change that
+has a quote for every field. Closures and service-area changes still wait for
+a person. The rules, the risk and the off switch are in
+`docs/CHECKER_HEALTH.md`, "Automatic changes". With the switch off, the rest of
+this section is unchanged:
+
 The checker never edits public content. Approved replacements are restricted to
 description, who_qualifies, cost_details, public_notes, phone, application_method
 and referral_required. Geography and closure findings require manual editing.

@@ -9,20 +9,28 @@
 //   2. Fetch the page politely (honest User-Agent, 15s timeout, size cap).
 //   3. Classify the text with Claude (structured output: status, confidence
 //      0..1, and a verbatim evidence quote from the page).
-//   4. SUGGEST MODE — never auto-publish:
+//   4. Decide:
 //        * detected == recorded  -> bump last_checked (freshness for free),
 //          reset failure counter, supersede any stale pending suggestion.
 //        * detected != recorded  -> upsert ONE pending row in
-//          waitlist_status_suggestions for a human to approve in
-//          /admin/review. Approval (RPC in 0012) applies the status change,
-//          which fires the existing alert pipeline (0009/0010) untouched.
+//          waitlist_status_suggestions. A person can approve it in
+//          /admin/review (RPC in 0012).
 //          A change that a person already rejected for the same page text
 //          is not queued again (migration 0035).
+//        * AUTOMATIC CHANGES (migration 0037): when automatic changes are on,
+//          the quote was found on the page, the confidence is high, and a
+//          second read at least half a day later says the same, the checker
+//          applies the change itself through the database function
+//          auto_apply_waitlist_suggestion. The rules are in
+//          _shared/waitlistAutoApply.ts. Nothing is applied on one read.
+//          The status change fires the existing alert pipeline (0009/0010),
+//          the same as an approval by a person.
 //        * unsure / unreadable   -> log only.
 //   5. Every attempt is recorded in waitlist_status_checks; consecutive
 //      fetch failures increment waitlists.check_failures so broken URLs
 //      surface in the admin UI.
-//   6. If new suggestions appeared, email the admins a review nudge.
+//   6. Automatic changes on: email the admins what was changed (nothing to
+//      do). Automatic changes off: email a review nudge for new suggestions.
 //
 // Security:
 //   * Two callers: the DB cron function (x-internal-secret, compared in
@@ -38,7 +46,9 @@
 //     stops. Scheduled runs then wait before trying again.
 //   * Page fetch errors and unusable AI answers affect only that row's log entry.
 //   * The function never edits waitlists.status directly — only last_checked
-//     and health counters. Status changes go through human review.
+//     and health counters. A status changes only through a database function:
+//     a person's approval, or auto_apply_waitlist_suggestion (0037), which
+//     checks again under a row lock that the change still fits.
 //
 // Deploy:
 //   supabase functions deploy check-waitlist-status --no-verify-jwt
@@ -56,7 +66,16 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 import Anthropic from 'npm:@anthropic-ai/sdk';
 // @ts-expect-error — Deno std http
 import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
-import type { WaitlistStatus } from '../_shared/waitlistTransitions.ts';
+import { isMeaningfulUpgrade, type WaitlistStatus } from '../_shared/waitlistTransitions.ts';
+import {
+  agreeingSince,
+  autoApplyDecision,
+  autoChangeLine,
+  autoStatusNote,
+  SUGGESTION_EXPIRE_DAYS,
+  type LastAutoChange,
+  type PendingSuggestion,
+} from '../_shared/waitlistAutoApply.ts';
 import {
   buildAdminNudgePayloads,
   fetchPublicHttpText,
@@ -122,6 +141,8 @@ type CheckAction =
 // so that no other row in the run calls the AI.
 interface RunState {
   serviceReason: string | null;
+  /** Automatic changes are switched on (public.checker_automation, migration 0037). */
+  autoApply: boolean;
 }
 
 // Tunables. Confidence gates are deliberately conservative: a wrong "open"
@@ -272,10 +293,20 @@ async function classifyPage(
 // Per-waitlist check
 // ---------------------------------------------------------------------------
 
+interface AppliedChange {
+  name: string;
+  previous: WaitlistStatus;
+  next: WaitlistStatus;
+  evidence: string;
+  alertsFollowers: boolean;
+}
+
 interface CheckOutcome {
   waitlistId: string;
   action: CheckAction;
   newSuggestion: boolean;
+  /** Set when the checker changed the status itself. The log action stays 'suggested'. */
+  applied?: AppliedChange;
 }
 
 async function checkOne(
@@ -413,12 +444,15 @@ async function checkOne(
     ...(wl.check_page_hash ? waitlistPageStateAfterRead(false, pageHash, detected, '', now) : {}),
   };
 
-  const { data: pending } = await admin
+  // Before migration 0037 the column agreeing_since does not exist, so it is
+  // only asked for when automatic changes are on.
+  const { data: pendingRow } = await admin
     .from('waitlist_status_suggestions')
-    .select('id')
+    .select(run.autoApply ? 'id, previous_status, suggested_status, agreeing_since' : 'id')
     .eq('waitlist_id', wl.id)
     .eq('status', 'pending')
     .maybeSingle();
+  const pending = pendingRow as PendingSuggestion | null;
 
   // ---- Same status: confirm freshness ---------------------------------
   if (detected === wl.status && result.confidence >= CONFIRM_MIN_CONFIDENCE) {
@@ -471,6 +505,10 @@ async function checkOne(
         return { waitlistId: wl.id, action: 'uncertain', newSuggestion: false };
       }
     }
+    // When the checker first saw this exact change. Only written when automatic
+    // changes are on, so the function still works before migration 0037.
+    const since = agreeingSince(pending, wl.status, detected, now);
+    const sinceColumn = run.autoApply ? { agreeing_since: since } : {};
     if (pending) {
       await admin
         .from('waitlist_status_suggestions')
@@ -483,6 +521,7 @@ async function checkOne(
           checked_url: url,
           page_hash: pageHash,
           updated_at: now,
+          ...sinceColumn,
         })
         .eq('id', pending.id);
     } else {
@@ -495,6 +534,7 @@ async function checkOne(
         evidence_verified: result.evidenceVerified,
         checked_url: url,
         page_hash: pageHash,
+        ...sinceColumn,
       });
       if (error) {
         console.error(
@@ -502,6 +542,73 @@ async function checkOne(
         );
       }
     }
+
+    // ---- Automatic change (migration 0037) ------------------------------
+    // Only for a suggestion that already existed: the first read never applies.
+    const decisionInput = {
+      enabled: run.autoApply && !!pending,
+      recorded: wl.status,
+      detected,
+      confidence: result.confidence,
+      evidence: result.evidence,
+      evidenceVerified: result.evidenceVerified,
+      agreeingSince: since,
+    };
+    if (pending && autoApplyDecision(decisionInput) === 'apply') {
+      // Did a person set the status back after the checker made this same change?
+      const { data: lastAuto } = await admin
+        .from('waitlist_status_suggestions')
+        .select('previous_status, suggested_status, reviewed_at')
+        .eq('waitlist_id', wl.id)
+        .eq('status', 'approved')
+        .eq('auto_applied', true)
+        .order('reviewed_at', { ascending: false, nullsFirst: false })
+        .limit(1)
+        .maybeSingle();
+      if (autoApplyDecision({ ...decisionInput, lastAuto: lastAuto as LastAutoChange | null }) === 'apply') {
+        let outcome: unknown = null;
+        try {
+          const { data, error } = await admin.rpc('auto_apply_waitlist_suggestion', {
+            p_suggestion_id: pending.id,
+            p_note: autoStatusNote(detected, result.evidence),
+          });
+          if (error) {
+            console.error(`[check-waitlist-status] automatic change failed for ${wl.id}: ${error.message}`);
+          } else {
+            outcome = data;
+          }
+        } catch (err) {
+          console.error(
+            `[check-waitlist-status] automatic change failed for ${wl.id}: ${err instanceof Error ? err.message : err}`,
+          );
+        }
+        if (outcome === 'applied') {
+          // The page now agrees with the recorded status: remember it, so the
+          // next check of an unchanged page needs no AI call.
+          await admin
+            .from('waitlists')
+            .update({
+              ...(wl.check_failures > 0 ? { check_failures: 0 } : {}),
+              ...waitlistPageStateAfterRead(true, pageHash, detected, result.evidence, now),
+            })
+            .eq('id', wl.id);
+          await log('suggested', { ...shared, reason: 'auto_applied' });
+          return {
+            waitlistId: wl.id,
+            action: 'suggested',
+            newSuggestion: false,
+            applied: {
+              name: wl.program_name ? `${wl.housing_authority}, ${wl.program_name}` : wl.housing_authority,
+              previous: wl.status,
+              next: detected,
+              evidence: result.evidence,
+              alertsFollowers: isMeaningfulUpgrade(wl.status, detected),
+            },
+          };
+        }
+      }
+    }
+
     if (Object.keys(clearFailures).length > 0) {
       await admin.from('waitlists').update(clearFailures).eq('id', wl.id);
     }
@@ -525,6 +632,7 @@ async function notifyAdmins(
   admin: ReturnType<typeof createClient>,
   appUrl: string,
   newSuggestionCount: number,
+  applied: AppliedChange[] = [],
 ): Promise<void> {
   const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY');
   const RESEND_FROM = Deno.env.get('RESEND_FROM') ?? 'Housing Navigator <onboarding@resend.dev>';
@@ -544,18 +652,36 @@ async function notifyAdmins(
 
   const reviewUrl = `${appUrl.replace(/\/+$/, '')}/admin/review`;
   const noun = newSuggestionCount === 1 ? 'change' : 'changes';
-  const sharedPayload = {
-    from: RESEND_FROM,
-    subject: `Housing Navigator: ${newSuggestionCount} waitlist status ${noun} detected`,
-    text: [
-      `The automated status checker detected ${newSuggestionCount} possible waitlist status ${noun}.`,
-      '',
-      'Nothing has been published and no subscriber has been emailed —',
-      'each change is waiting for your one-click review:',
-      '',
-      reviewUrl,
-    ].join('\n'),
-  };
+  const sharedPayload = applied.length > 0
+    ? {
+        from: RESEND_FROM,
+        subject: applied.length === 1
+          ? 'Housing Navigator: 1 waitlist status was updated automatically'
+          : `Housing Navigator: ${applied.length} waitlist statuses were updated automatically`,
+        text: [
+          'The checker read the provider pages twice, at least half a day apart, and updated the site.',
+          'You do not need to do anything.',
+          '',
+          ...applied.map(autoChangeLine),
+          '',
+          'If a change is wrong, set the status back on the waitlist in the admin.',
+          'The checker will not make the same change again for 30 days.',
+          '',
+          reviewUrl,
+        ].join('\n'),
+      }
+    : {
+        from: RESEND_FROM,
+        subject: `Housing Navigator: ${newSuggestionCount} waitlist status ${noun} detected`,
+        text: [
+          `The automated status checker detected ${newSuggestionCount} possible waitlist status ${noun}.`,
+          '',
+          'Nothing has been published and no subscriber has been emailed —',
+          'each change is waiting for your one-click review:',
+          '',
+          reviewUrl,
+        ].join('\n'),
+      };
   const payloads = buildAdminNudgePayloads(emails, sharedPayload);
   const results = await Promise.allSettled(
     payloads.map(async (payload) => {
@@ -681,10 +807,34 @@ serve(async (req: Request) => {
 
   const anthropic = ANTHROPIC_API_KEY ? new Anthropic({ apiKey: ANTHROPIC_API_KEY }) : null;
 
+  // Automatic changes (migration 0037). No row, or any error, means "off":
+  // before the migration the table does not exist, and then every change
+  // waits for a person, as before.
+  let autoApply = false;
+  try {
+    const { data: automation, error: automationError } = await admin
+      .from('checker_automation')
+      .select('waitlist_auto_apply')
+      .maybeSingle();
+    autoApply = !automationError
+      && (automation as { waitlist_auto_apply?: unknown } | null)?.waitlist_auto_apply === true;
+  } catch {
+    autoApply = false;
+  }
+  // A suggestion that was not seen again for two weeks is closed, so nothing
+  // waits forever. Only on scheduled runs, and never a reason to fail.
+  if (autoApply && isInternal) {
+    try {
+      await admin.rpc('expire_stale_waitlist_suggestions', { p_days: SUGGESTION_EXPIRE_DAYS });
+    } catch {
+      // ignored
+    }
+  }
+
   // ---- Run with small concurrency so one slow site can't eat the batch ----
   // The first row goes alone. If our AI service fails, the rest of the run is
   // skipped, so an outage costs one failed call and not one per waitlist.
-  const run: RunState = { serviceReason: null };
+  const run: RunState = { serviceReason: null, autoApply };
   const outcomes: CheckOutcome[] = [];
   for (let i = 0; i < targets.length && !run.serviceReason; ) {
     const chunk = targets.slice(i, i + (i === 0 ? 1 : CONCURRENCY));
@@ -705,7 +855,8 @@ serve(async (req: Request) => {
   const summary = {
     checked: outcomes.length,
     confirmed: outcomes.filter((o) => o.action === 'confirmed').length,
-    suggested: outcomes.filter((o) => o.action === 'suggested').length,
+    suggested: outcomes.filter((o) => o.action === 'suggested' && !o.applied).length,
+    applied: outcomes.filter((o) => o.applied).length,
     uncertain: outcomes.filter((o) => o.action === 'uncertain').length,
     failed: outcomes.filter(
       (o) => o.action === 'fetch_failed' || o.action === 'classify_failed',
@@ -716,8 +867,13 @@ serve(async (req: Request) => {
     outcomes,
   };
 
+  // Automatic changes on: one email that says what was changed, and no review
+  // nudge. Off: the review nudge, as before.
+  const appliedChanges = outcomes.flatMap((o) => (o.applied ? [o.applied] : []));
   const newSuggestions = outcomes.filter((o) => o.newSuggestion).length;
-  if (newSuggestions > 0) {
+  if (appliedChanges.length > 0) {
+    await notifyAdmins(admin, APP_URL, 0, appliedChanges);
+  } else if (newSuggestions > 0 && !autoApply) {
     await notifyAdmins(admin, APP_URL, newSuggestions);
   }
 

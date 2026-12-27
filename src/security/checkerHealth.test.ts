@@ -8,8 +8,7 @@ import {
   HEALTH_WINDOW_HOURS,
   NEW_FAILURE_MIN_LISTINGS,
   NEW_FAILURE_SHARE_ALERT,
-  RESOURCE_FINDING_MAX_AGE_DAYS,
-  WAITLIST_SUGGESTION_MAX_AGE_DAYS,
+
   aiPauseReason,
   buildCheckerHealthEmail,
   checkerHealthSummaryLines,
@@ -67,8 +66,7 @@ describe('what counts as a problem', () => {
   });
 
   it('documents its thresholds as constants', () => {
-    expect([HEALTH_WINDOW_HOURS, NEW_FAILURE_SHARE_ALERT, NEW_FAILURE_MIN_LISTINGS, WAITLIST_SUGGESTION_MAX_AGE_DAYS, RESOURCE_FINDING_MAX_AGE_DAYS])
-      .toEqual([24, 0.5, 5, 2, 7]);
+    expect([HEALTH_WINDOW_HOURS, NEW_FAILURE_SHARE_ALERT, NEW_FAILURE_MIN_LISTINGS]).toEqual([24, 0.5, 5]);
   });
 
   it('always reports an AI service problem and says clearly when the account has no credit', () => {
@@ -137,16 +135,10 @@ describe('what counts as a problem', () => {
     expect(codes(report({ resource: { listings_ok: 1, listings_newly_failed: 3 } }))).toEqual([]);
   });
 
-  it('reports review items that waited too long', () => {
-    expect(codes(report({ review: { waitlist_suggestions: { pending: 2, oldest_at: ago(47) } } }))).toEqual([]);
-    const waitlist = evaluateCheckerHealth(report({ review: { waitlist_suggestions: { pending: 2, oldest_at: ago(73) } } }), NOW);
-    expect(waitlist).toEqual([expect.objectContaining({
-      code: 'old_waitlist_suggestion', title: 'A possible waitlist status change has waited 3 days for review.', detail: '2 waitlist changes are waiting.',
-    })]);
-    expect(codes(report({ review: { resource_findings: { pending: 1, oldest_at: ago(6.9 * 24) } } }))).toEqual([]);
-    expect(codes(report({ review: { resource_findings: { pending: 1, oldest_at: ago(7 * 24 + 1) } } }))).toEqual(['old_resource_finding']);
-    // An old date with nothing pending is not a problem.
-    expect(codes(report({ review: { resource_findings: { pending: 0, oldest_at: ago(900) } } }))).toEqual([]);
+  it('never reports items that wait in a review list, however old (migration 0037)', () => {
+    // The checkers apply clear changes themselves. What is left is optional, so it is not a problem and sends no email.
+    expect(codes(report({ review: { waitlist_suggestions: { pending: 5, oldest_at: ago(64 * 24) } } }))).toEqual([]);
+    expect(codes(report({ review: { resource_findings: { pending: 49, oldest_at: ago(30 * 24) } } }))).toEqual([]);
   });
 
   it('lists several problems at once, the AI problem first', () => {
@@ -173,7 +165,7 @@ describe('the alert email', () => {
     expect(email.text).toContain('2. No waitlist check worked in the last 24 hours.');
     expect(email.text).toContain('Waitlist checks: 0 worked, 0 could not read the page, 9 AI problems.');
     expect(email.text).toContain('Schedules: waitlist checker on, resource checker on, daily health check on.');
-    expect(email.text).toContain('Waiting for you: 1 waitlist change, 2 resource changes, 4 under "Page still matches", 5 to check by hand.');
+    expect(email.text).toContain('In the review lists (optional): 1 waitlist change, 2 resource changes, 4 under "Page still matches", 5 to check by hand.');
     expect(email.text).toContain('Admin: https://app.example/admin');
     expect(email.text).not.toMatch(/<[a-z]/i);
   });
@@ -199,7 +191,7 @@ describe('the alert email', () => {
     });
     everything.schedules.jobs[0].active = false;
     const problems = evaluateCheckerHealth(everything, NOW);
-    expect(problems.length).toBeGreaterThanOrEqual(7);
+    expect(problems.length).toBeGreaterThanOrEqual(6);
     const text = buildCheckerHealthEmail(everything, problems, 'https://app.example').text;
     expect(text).not.toMatch(/verif/i);
     for (const sentence of text.split(/(?<=[.!?])\s+|\n/).filter(Boolean)) {

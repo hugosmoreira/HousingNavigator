@@ -58,6 +58,19 @@ export function validSourceField(field: string, value: unknown): boolean {
   return !/[<>]/.test(value);
 }
 
+/**
+ * True when the digits of a proposed phone number are on the page. The AI
+ * writes the value itself, and a wrong digit sends a person in need to the
+ * wrong place, so a number that is not on the page is never applied without a
+ * person (the finding becomes review-only).
+ */
+export function phoneIsOnPage(page: string, value: unknown): boolean {
+  if (typeof value !== 'string') return false;
+  let digits = value.replace(/\D/g, '');
+  if (digits.length === 11 && digits.startsWith('1')) digits = digits.slice(1);
+  return digits.length >= 7 && page.replace(/\D/g, '').includes(digits);
+}
+
 function supportedQuote(page: string, value: unknown): value is string {
   return typeof value === 'string' && value.replace(/[^\p{L}\p{N}]/gu, '').length >= 6 &&
     verifiedCurationEvidence(page, value) !== null;
@@ -92,6 +105,7 @@ export function buildSourcePlan(
     patch[change.field] = value;
     evidence[change.field] = change.evidence;
     if (change.field === 'service_area') reviewOnly = true;
+    if (change.field === 'phone' && !phoneIsOnPage(page, value)) reviewOnly = true;
   }
   const closure = typeof assessment.closure_notice === 'string' ? assessment.closure_notice.trim() : '';
   if (closure && !supportedQuote(page, closure)) {

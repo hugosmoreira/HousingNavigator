@@ -13,10 +13,10 @@ export const HEALTH_WINDOW_HOURS = 24;
 export const NEW_FAILURE_SHARE_ALERT = 0.5;
 /** Do not judge the share on fewer listings than this. */
 export const NEW_FAILURE_MIN_LISTINGS = 5;
-/** Alert when a possible waitlist status change has waited this many days for review. */
-export const WAITLIST_SUGGESTION_MAX_AGE_DAYS = 2;
-/** Alert when a resource change has waited this many days for review. */
-export const RESOURCE_FINDING_MAX_AGE_DAYS = 7;
+// There is no alert for items that wait in a review list. Since migration
+// 0037 the checkers apply clear changes by themselves, and what is left in a
+// list is optional. A daily reminder about it only taught the owner to ignore
+// this email. The numbers are still in the summary lines.
 /**
  * After an AI service problem, scheduled runs wait this many minutes before
  * they try again. Problems that need the owner (credit, key, model name) wait
@@ -103,10 +103,6 @@ function plural(count: number, one: string, many = `${one}s`): string {
   return `${count} ${count === 1 ? one : many}`;
 }
 
-function ageDays(iso: string | null, now: number): number {
-  const time = iso ? Date.parse(iso) : Number.NaN;
-  return Number.isFinite(time) ? (now - time) / 86_400_000 : 0;
-}
 
 function newFailureShare(activity: CheckerActivity): { share: number; total: number } {
   const total = activity.listings_ok + activity.listings_newly_failed;
@@ -120,8 +116,11 @@ function topFailureReason(activity: CheckerActivity): string {
   return failures.length ? ` Most common reason: ${checkReasonLabel(failures[0][0])}` : '';
 }
 
-/** Every problem the owner should know about. An empty list means all is fine and no email is sent. */
-export function evaluateCheckerHealth(report: CheckerHealthReport, now = Date.now()): HealthProblem[] {
+/**
+ * Every problem the owner should know about. An empty list means all is fine and no email is sent.
+ * Only things that stop the checkers are problems. Items in a review list are not.
+ */
+export function evaluateCheckerHealth(report: CheckerHealthReport, _now = Date.now()): HealthProblem[] {
   const problems: HealthProblem[] = [];
   const hours = report.window_hours;
 
@@ -187,26 +186,6 @@ export function evaluateCheckerHealth(report: CheckerHealthReport, now = Date.no
       });
     }
   }
-
-  // 5. Review items that waited too long.
-  const suggestionAge = ageDays(report.review.waitlist_suggestions.oldest_at, now);
-  if (report.review.waitlist_suggestions.pending > 0 && suggestionAge >= WAITLIST_SUGGESTION_MAX_AGE_DAYS) {
-    problems.push({
-      code: 'old_waitlist_suggestion',
-      title: `A possible waitlist status change has waited ${plural(Math.floor(suggestionAge), 'day')} for review.`,
-      detail: `${plural(report.review.waitlist_suggestions.pending, 'waitlist change')} ${report.review.waitlist_suggestions.pending === 1 ? 'is' : 'are'} waiting.`,
-      action: 'Open the review queue and approve or reject.',
-    });
-  }
-  const findingAge = ageDays(report.review.resource_findings.oldest_at, now);
-  if (report.review.resource_findings.pending > 0 && findingAge >= RESOURCE_FINDING_MAX_AGE_DAYS) {
-    problems.push({
-      code: 'old_resource_finding',
-      title: `A resource change has waited ${plural(Math.floor(findingAge), 'day')} for review.`,
-      detail: `${plural(report.review.resource_findings.pending, 'resource change')} ${report.review.resource_findings.pending === 1 ? 'is' : 'are'} waiting.`,
-      action: 'Open Resources in the admin and look at "Changes to review".',
-    });
-  }
   return problems;
 }
 
@@ -227,7 +206,7 @@ export function checkerHealthSummaryLines(report: CheckerHealthReport): string[]
     activityLine('Waitlist checks', report.waitlist),
     activityLine('Resource checks', report.resource),
     scheduleLine(report),
-    `Waiting for you: ${plural(review.waitlist_suggestions.pending, 'waitlist change')}, ` +
+    `In the review lists (optional): ${plural(review.waitlist_suggestions.pending, 'waitlist change')}, ` +
       `${plural(review.resource_findings.pending, 'resource change')}, ` +
       `${review.page_still_matches} under "Page still matches", ` +
       `${review.hand_check_resources + review.hand_check_waitlists} to check by hand.`,
