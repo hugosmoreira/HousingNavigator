@@ -18,7 +18,8 @@
 //          A change that a person already rejected for the same page text
 //          is not queued again (migration 0035).
 //        * AUTOMATIC CHANGES (migration 0037): when automatic changes are on,
-//          the quote was found on the page, the confidence is high, and a
+//          the quote was found on the page, the first reader is at least
+//          fairly sure (it only screens), and a
 //          second read at least half a day later says the same, the checker
 //          asks a SECOND, STRONGER READER (CLAUDE_VERIFY_MODEL) to read the
 //          same page. Only when it finds the same change does the checker
