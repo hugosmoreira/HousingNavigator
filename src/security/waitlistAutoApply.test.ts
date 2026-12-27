@@ -10,6 +10,7 @@ import {
   autoApplyDecision,
   autoChangeLine,
   autoStatusNote,
+  secondReaderVerdict,
   wasRevertedByPerson,
 } from '../../supabase/functions/_shared/waitlistAutoApply.ts';
 import { phoneIsOnPage, buildSourcePlan, type SourceAssessment } from '../../supabase/functions/_shared/resourceSourceChecks.ts';
@@ -88,6 +89,24 @@ describe('when the checker may change a waitlist status itself', () => {
   });
 });
 
+describe('the second, stronger reader decides', () => {
+  const reading = { status: 'closed', confidence: 0.95, evidence: 'The waiting list is closed.', evidenceVerified: true };
+  it('agrees only when it finds the same change, with a quote on the page and high confidence', () => {
+    expect(secondReaderVerdict(reading, 'open', 'closed')).toBe('agrees');
+    expect(secondReaderVerdict({ ...reading, confidence: 0.89 }, 'open', 'closed')).toBe('unsure');
+    expect(secondReaderVerdict({ ...reading, evidenceVerified: false }, 'open', 'closed')).toBe('unsure');
+    expect(secondReaderVerdict({ ...reading, evidence: ' ' }, 'open', 'closed')).toBe('unsure');
+  });
+  it('keeps the recorded status when it reads the page that way', () => {
+    expect(secondReaderVerdict({ ...reading, status: 'open' }, 'open', 'closed')).toBe('keeps_recorded');
+  });
+  it('is unsure for a third status, for "unknown" and for no answer', () => {
+    expect(secondReaderVerdict({ ...reading, status: 'limited' }, 'open', 'closed')).toBe('unsure');
+    expect(secondReaderVerdict({ status: 'unknown', confidence: 0, evidence: '', evidenceVerified: false }, 'open', 'closed')).toBe('unsure');
+    expect(secondReaderVerdict(null, 'open', 'closed')).toBe('unsure');
+  });
+});
+
 describe('a phone number is applied only when it is on the page', () => {
   const page = 'Community Furniture helps people furnish their homes. Call (503) 555-0142 for an appointment. Furniture costs $150.';
   const assessment = (value: string): SourceAssessment => ({
@@ -131,6 +150,9 @@ function checker(options: {
   pending?: Record<string, unknown> | null;
   history?: Record<string, unknown>[];
   answer?: { status: string; confidence: number; evidence: string };
+  /** What the second reader answers. Default: the same as the first reader. 'throws' and 'refuses' are failures. */
+  second?: { status: string; confidence: number; evidence: string } | 'throws' | 'refuses';
+  env?: Record<string, string>;
   mail?: boolean;
 } = {}) {
   const pending = options.pending === null ? [] : [{
@@ -152,17 +174,27 @@ function checker(options: {
   });
   const harness = loadEdgeHandler('check-waitlist-status', {
     database, resolveDns: publicDns,
-    env: options.mail ? { RESEND_API_KEY: 'fake-resend-key' } : {},
+    env: { ...(options.mail ? { RESEND_API_KEY: 'fake-resend-key' } : {}), ...options.env },
     fetch: async (input) => new Response(String(input) === 'https://api.resend.com/emails' ? '{}' : html('open')),
   });
-  harness.model.mockResolvedValue({
-    stop_reason: 'end_turn',
-    content: [{ type: 'text', text: JSON.stringify(options.answer ?? { status: 'open', confidence: 0.95, evidence: 'Applications are open.' }) }],
+  const first = options.answer ?? { status: 'open', confidence: 0.95, evidence: 'Applications are open.' };
+  const reply = (answer: unknown) => ({ stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(answer) }] });
+  // The first reader is the low-cost model. Any other model name is the second reader.
+  harness.model.mockImplementation(async (request: unknown) => {
+    const model = (request as { model: string }).model;
+    if (model === 'claude-haiku-5-5') return reply(first);
+    // Like an SDK error: an HTTP status, and the provider's error body in the message.
+    if (options.second === 'throws') throw Object.assign(new Error('upstream exploded with a secret detail'), { status: 400 });
+    if (options.second === 'refuses') return { stop_reason: 'refusal', content: [] };
+    return reply(options.second ?? first);
+  });
+  const requests = () => harness.model.mock.calls.map(([request]) => request as {
+    model: string; max_tokens: number; output_config: { effort?: string; format: unknown }; system: string; messages: unknown;
   });
   const applyCalls = () => harness.database.client.rpc.mock.calls.filter(([name]) => name === 'auto_apply_waitlist_suggestion');
   const mail = () => harness.fetch.mock.calls.filter(([url]) => String(url) === 'https://api.resend.com/emails')
     .map(([, init]) => JSON.parse(String(init!.body)));
-  return { ...harness, applyCalls, mail };
+  return { ...harness, applyCalls, mail, requests };
 }
 
 describe('check-waitlist-status: automatic changes', () => {
@@ -191,6 +223,86 @@ describe('check-waitlist-status: automatic changes', () => {
       text: expect.stringContaining('- Example Housing, Vouchers: Closed to Open. The page said: "Applications are open." People who follow this list get an alert email.'),
     })]);
     expect(harness.mail()[0].text).toContain('You do not need to do anything.');
+  });
+
+  it('asks the second reader with the strongest model, the same question, more room and high effort', async () => {
+    const harness = checker();
+    await harness.handler(post());
+    const [firstRequest, secondRequest] = harness.requests();
+    expect(harness.requests()).toHaveLength(2);
+    expect(firstRequest).toMatchObject({ model: 'claude-haiku-5-5', max_tokens: 4096 });
+    expect(firstRequest.output_config).not.toHaveProperty('effort');
+    expect(secondRequest).toMatchObject({ model: 'claude-opus-5-6', max_tokens: 16000, output_config: { effort: 'high' } });
+    // The same instructions and the same page: its own reading, not an opinion about the first answer.
+    expect(secondRequest.system).toBe(firstRequest.system);
+    expect(secondRequest.messages).toEqual(firstRequest.messages);
+    expect(secondRequest.output_config.format).toEqual(firstRequest.output_config.format);
+    const other = checker({ env: { CLAUDE_VERIFY_MODEL: 'claude-sonnet-5-6' } });
+    await other.handler(post());
+    expect(other.requests()[1].model).toBe('claude-sonnet-5-6');
+  });
+
+  it('does not change a status when the second reader reads the recorded status (the Owens II case)', async () => {
+    // December 2026: the first reader read "Waitlists Open: February 2, 2026" as closed, two days in a row.
+    const harness = checker({
+      mail: true,
+      second: { status: 'closed', confidence: 0.97, evidence: 'Applications are open.' },
+    });
+    // Turn the fixture around: recorded closed, first reader says open, second reader says closed.
+    const body = await (await harness.handler(post())).json();
+    expect(body).toMatchObject({ checked: 1, applied: 0, suggested: 0, confirmed: 1 });
+    expect(harness.applyCalls()).toEqual([]);
+    expect(harness.database.tables.waitlists[0]).toMatchObject({
+      status: 'closed', public_notes: 'Closed since 2024.', check_page_status: 'closed',
+      last_checked: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+    });
+    expect(harness.database.tables.waitlists[0].last_checked).not.toBe('2020-01-01');
+    // The suggestion is rejected with its page, so the same page text is not suggested again.
+    expect(harness.database.tables.waitlist_status_suggestions[0]).toMatchObject({
+      status: 'rejected', reviewed_at: expect.any(String), page_hash: expect.stringMatching(/^[0-9a-f]{64}$/),
+    });
+    expect(harness.database.tables.waitlist_status_checks).toEqual([expect.objectContaining({
+      action: 'confirmed', reason: 'second_reader_kept', detected_status: 'closed', evidence_verified: true,
+      error: 'The first reader said open. The second reader read the page as closed. Nothing was changed.',
+    })]);
+    expect(harness.mail()).toEqual([]);
+
+    // The next day the first reader says the same again for the same page: it is not even queued.
+    harness.database.tables.waitlists[0].check_page_hash = null;
+    expect(await (await harness.handler(post())).json()).toMatchObject({ uncertain: 1, suggested: 0, applied: 0 });
+    expect(harness.database.tables.waitlist_status_checks[1]).toMatchObject({ action: 'uncertain', reason: 'rejected_before' });
+    expect(harness.database.tables.waitlist_status_suggestions).toHaveLength(1);
+  });
+
+  it.each([
+    ['is not sure enough', { status: 'open', confidence: 0.7, evidence: 'Applications are open.' }],
+    ['answers a third status', { status: 'limited', confidence: 0.95, evidence: 'Applications are open.' }],
+    ['gives a quote that is not on the page', { status: 'open', confidence: 0.99, evidence: 'This sentence is not on the page.' }],
+    ['fails', 'throws' as const],
+    ['refuses', 'refuses' as const],
+  ])('does not change a status when the second reader %s', async (_label, second) => {
+    const harness = checker({ second, mail: true });
+    expect(await (await harness.handler(post())).json()).toMatchObject({ checked: 1, applied: 0, suggested: 1 });
+    expect(harness.applyCalls()).toEqual([]);
+    expect(harness.database.tables.waitlists[0]).toMatchObject({ status: 'closed', last_checked: '2020-01-01' });
+    expect(harness.database.tables.waitlist_status_suggestions[0].status).toBe('pending');
+    expect(harness.database.tables.waitlist_status_checks[0]).toMatchObject({ action: 'suggested', reason: 'second_reader_unsure' });
+    // Never the provider's error text.
+    expect(JSON.stringify(harness.database.tables.waitlist_status_checks)).not.toContain('secret detail');
+    expect(harness.mail()).toEqual([]);
+  });
+
+  it('does not ask the second reader unless every other rule already passed', async () => {
+    for (const options of [
+      { pending: null },
+      { pending: { agreeing_since: new Date(Date.now() - 3_600_000).toISOString() } },
+      { answer: { status: 'open', confidence: 0.8, evidence: 'Applications are open.' } },
+      { automation: { waitlist_auto_apply: false } },
+    ]) {
+      const harness = checker(options);
+      await harness.handler(post());
+      expect(harness.requests().map((request) => request.model)).toEqual(['claude-haiku-5-5']);
+    }
   });
 
   it('does not apply on the first read: it writes a suggestion with the time, and sends no email', async () => {

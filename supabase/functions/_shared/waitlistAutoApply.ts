@@ -7,8 +7,15 @@
 //   * the AI's quote was found in the page text,
 //   * the AI's confidence is high,
 //   * a second read, at least half a day after the first, says the same,
-//   * a person did not undo this same change in the last 30 days.
+//   * a person did not undo this same change in the last 30 days,
+//   * a second, stronger reader (another model) reads the same page and finds
+//     the same change, also with a quote and high confidence.
 // Anything else stays a suggestion, as before. Nothing is ever applied on one read.
+//
+// Why the second reader: on 2026-12-26 and 2026-12-27 the first reader read
+// "Waitlists Open: February 2, 2026 ... is now accepting ... preapplications"
+// as closed, with confidence 0.95 and a quote that was on the page. Two reads
+// and a quote do not stop a reader that is wrong the same way each day.
 import { WAITLIST_STATUS_LABEL, type WaitlistStatus } from './waitlistTransitions.ts';
 import { WAITLIST_TIME_ZONE } from './waitlistClassifierPrompt.ts';
 
@@ -35,6 +42,33 @@ export interface LastAutoChange {
   previous_status?: string | null;
   suggested_status?: string | null;
   reviewed_at?: string | null;
+}
+
+/** What the second reader answered. The quote is already checked against the page. */
+export interface SecondReading {
+  status: string;
+  confidence: number;
+  evidence: string;
+  evidenceVerified: boolean;
+}
+
+export type SecondReaderVerdict = 'agrees' | 'keeps_recorded' | 'unsure';
+
+/**
+ * agrees: the second reader found the same change. Only then is it applied.
+ * keeps_recorded: the second reader found the recorded status. The suggestion is rejected.
+ * unsure: anything else, including no answer. Nothing changes and the suggestion waits.
+ */
+export function secondReaderVerdict(
+  second: SecondReading | null | undefined,
+  recorded: string,
+  detected: string,
+): SecondReaderVerdict {
+  if (!second || !second.evidenceVerified || !second.evidence.trim()) return 'unsure';
+  if (!(second.confidence >= AUTO_APPLY_MIN_CONFIDENCE)) return 'unsure';
+  if (second.status === detected && detected !== recorded) return 'agrees';
+  if (second.status === recorded) return 'keeps_recorded';
+  return 'unsure';
 }
 
 export type AutoApplyDecision =
