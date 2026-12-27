@@ -4,6 +4,7 @@ import { fakeDatabase, loadEdgeHandler } from './edgeHandlerHarness';
 import {
   AUTO_APPLY_MIN_AGREE_HOURS,
   AUTO_APPLY_MIN_CONFIDENCE,
+  FIRST_READER_MIN_CONFIDENCE,
   AUTO_APPLY_REVERT_MEMORY_DAYS,
   SUGGESTION_EXPIRE_DAYS,
   agreeingSince,
@@ -25,8 +26,8 @@ const base = {
 
 describe('when the checker may change a waitlist status itself', () => {
   it('documents its limits as constants', () => {
-    expect([AUTO_APPLY_MIN_CONFIDENCE, AUTO_APPLY_MIN_AGREE_HOURS, AUTO_APPLY_REVERT_MEMORY_DAYS, SUGGESTION_EXPIRE_DAYS])
-      .toEqual([0.9, 12, 30, 14]);
+    expect([AUTO_APPLY_MIN_CONFIDENCE, FIRST_READER_MIN_CONFIDENCE, AUTO_APPLY_MIN_AGREE_HOURS, AUTO_APPLY_REVERT_MEMORY_DAYS, SUGGESTION_EXPIRE_DAYS])
+      .toEqual([0.9, 0.6, 12, 30, 14]);
   });
 
   it('applies a change that two reads, half a day apart, agree on', () => {
@@ -44,7 +45,10 @@ describe('when the checker may change a waitlist status itself', () => {
   });
 
   it('never applies below the confidence limit', () => {
-    expect(autoApplyDecision({ ...base, confidence: 0.89 })).toBe('low_confidence');
+    // The first reader only screens. The second reader's own limit (0.9) decides.
+    expect(autoApplyDecision({ ...base, confidence: 0.59 })).toBe('low_confidence');
+    expect(autoApplyDecision({ ...base, confidence: 0.6 })).toBe('apply');
+    expect(autoApplyDecision({ ...base, confidence: 0.7 })).toBe('apply');
     expect(autoApplyDecision({ ...base, confidence: Number.NaN })).toBe('low_confidence');
     expect(autoApplyDecision({ ...base, confidence: 0.9 })).toBe('apply');
   });
@@ -292,11 +296,29 @@ describe('check-waitlist-status: automatic changes', () => {
     expect(harness.mail()).toEqual([]);
   });
 
+  it('applies when the first reader is only fairly sure and the second reader is sure (the Hill Park case)', async () => {
+    // December 2026: claude-haiku-5-5 read a table row that says "Closed" with confidence 0.70.
+    const harness = checker({
+      answer: { status: 'open', confidence: 0.7, evidence: 'Applications are open.' },
+      second: { status: 'open', confidence: 0.96, evidence: 'Applications are open.' },
+    });
+    expect(await (await harness.handler(post())).json()).toMatchObject({ applied: 1, suggested: 0 });
+    expect(harness.applyCalls()).toHaveLength(1);
+    // And not when the second reader is only fairly sure as well.
+    const unsure = checker({
+      answer: { status: 'open', confidence: 0.7, evidence: 'Applications are open.' },
+      second: { status: 'open', confidence: 0.85, evidence: 'Applications are open.' },
+    });
+    expect(await (await unsure.handler(post())).json()).toMatchObject({ applied: 0, suggested: 1 });
+    expect(unsure.applyCalls()).toEqual([]);
+    expect(unsure.database.tables.waitlist_status_checks[0]).toMatchObject({ reason: 'second_reader_unsure' });
+  });
+
   it('does not ask the second reader unless every other rule already passed', async () => {
     for (const options of [
       { pending: null },
       { pending: { agreeing_since: new Date(Date.now() - 3_600_000).toISOString() } },
-      { answer: { status: 'open', confidence: 0.8, evidence: 'Applications are open.' } },
+      { answer: { status: 'open', confidence: 0.55, evidence: 'Applications are open.' } },
       { automation: { waitlist_auto_apply: false } },
     ]) {
       const harness = checker(options);
@@ -318,7 +340,7 @@ describe('check-waitlist-status: automatic changes', () => {
   it.each([
     ['a second read too soon', { pending: { agreeing_since: new Date(Date.now() - 3_600_000).toISOString() } }],
     ['a different change than the one seen before', { pending: { suggested_status: 'limited' } }],
-    ['low confidence', { answer: { status: 'open', confidence: 0.8, evidence: 'Applications are open.' } }],
+    ['low confidence', { answer: { status: 'open', confidence: 0.55, evidence: 'Applications are open.' } }],
   ])('does not apply with %s', async (_label, options) => {
     const harness = checker(options);
     expect(await (await harness.handler(post())).json()).toMatchObject({ suggested: 1, applied: 0 });

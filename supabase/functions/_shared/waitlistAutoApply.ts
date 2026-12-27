@@ -5,7 +5,7 @@
 // without a person when ALL of this is true:
 //   * automatic changes are switched on (public.checker_automation),
 //   * the AI's quote was found in the page text,
-//   * the AI's confidence is high,
+//   * the first reader's confidence is at least FIRST_READER_MIN_CONFIDENCE,
 //   * a second read, at least half a day after the first, says the same,
 //   * a person did not undo this same change in the last 30 days,
 //   * a second, stronger reader (another model) reads the same page and finds
@@ -19,8 +19,20 @@
 import { WAITLIST_STATUS_LABEL, type WaitlistStatus } from './waitlistTransitions.ts';
 import { WAITLIST_TIME_ZONE } from './waitlistClassifierPrompt.ts';
 
-/** The AI must be at least this sure. Suggestions start at 0.5. */
+/**
+ * The second, stronger reader must be at least this sure. This is the limit
+ * that decides whether a status changes.
+ */
 export const AUTO_APPLY_MIN_CONFIDENCE = 0.9;
+/**
+ * The first, low-cost reader only screens: a change it sees twice goes to the
+ * second reader when its confidence is at least this. It is the same limit as
+ * a confirmation. It was 0.9 while the first reader was claude-haiku-4-5,
+ * which answered 0.95 for almost everything. claude-haiku-5-5 answers 0.70 to
+ * 0.85 for a table row that plainly says "Closed" (seen 2026-12-27), so 0.9
+ * would have stopped every automatic change.
+ */
+export const FIRST_READER_MIN_CONFIDENCE = 0.6;
 /** The same change must be seen again at least this many hours after it was first seen. */
 export const AUTO_APPLY_MIN_AGREE_HOURS = 12;
 /** After a person sets the status back, the same change is not applied again for this many days. */
@@ -127,7 +139,7 @@ export function autoApplyDecision(input: {
   const now = input.now ?? Date.now();
   if (!input.enabled) return 'off';
   if (!input.evidenceVerified || !input.evidence.trim()) return 'unverified';
-  if (!(input.confidence >= AUTO_APPLY_MIN_CONFIDENCE)) return 'low_confidence';
+  if (!(input.confidence >= FIRST_READER_MIN_CONFIDENCE)) return 'low_confidence';
   const since = Date.parse(input.agreeingSince);
   if (!Number.isFinite(since) || now - since < AUTO_APPLY_MIN_AGREE_HOURS * 60 * 60_000) return 'wait_second_read';
   if (wasRevertedByPerson(input.lastAuto, input.recorded, input.detected, now)) return 'reverted_by_person';

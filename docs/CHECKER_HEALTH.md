@@ -111,10 +111,15 @@ now apply clear changes by themselves.
 
 - A read found a change and wrote a suggestion. This first read never applies.
 - A later read, at least **12 hours** after the first, found the same change.
-- The AI's quote is in the page text, and its confidence is **0.9** or more.
+- The first reader's quote is in the page text, and its confidence is **0.6**
+  or more. The first reader only screens. It was 0.9 until the daily model
+  changed from `claude-haiku-4-5` to `claude-haiku-5-5` on December 27, 2026:
+  the old model answered 0.95 for almost everything, the new one answers 0.70
+  to 0.85 for a table row that plainly says "Closed".
 - A person did not set this same change back in the last **30 days**.
 - A **second, stronger reader** reads the same page and finds the same change,
-  also with a quote that is on the page and confidence 0.9 or more. See "The
+  also with a quote that is on the page and confidence **0.9** or more. This
+  is the limit that decides. See "The
   second reader" below.
 - The waitlist is published and still has the status the suggestion started
   from. The database function checks this again under a row lock.
