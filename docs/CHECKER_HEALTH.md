@@ -83,8 +83,10 @@ You get an email when at least one of these is true:
 | No resource check worked | Zero successful resource checks in 24 hours, and at least one listing is overdue. "Overdue" means due for more than 2 days, and not a page that is already known to be unreadable. |
 | Many pages started to fail | At least 50% of the listings tried in 24 hours started to fail, and at least 5 listings were tried. A listing "started to fail" when it failed today, did not work today, and did not fail in the 7 days before. |
 | A schedule is off | The `check-waitlist-status` or `check-resource-sources` cron job is missing or not active. |
-| A waitlist change waits too long | A possible waitlist status change has waited 2 days or more. |
-| A resource change waits too long | A resource change has waited 7 days or more. |
+
+Items that wait in a review list do **not** send an email (changed in migration
+0037). The checkers now apply clear changes by themselves, and what is left in
+a list is optional. The counts are still in the email and on the dashboard.
 
 Why "started to fail" and not all failures: about one page in nine blocks
 robots, and those pages are tried again every day. Counting them would send an
@@ -96,6 +98,123 @@ three functions again.
 
 If `ADMIN_ALERT_EMAIL`, `RESEND_API_KEY` or `RESEND_FROM` is missing, the
 function logs a warning and sends nothing. It does not fail.
+
+## Automatic changes (migration 0037)
+
+Until December 2026 both checkers only suggested. A person had to approve each
+change. The project has one admin, and nobody looked: one waitlist change waited
+64 days, and a reminder email came every day. A wrong public status for two
+months is worse than a small risk of a wrong automatic change. So the checkers
+now apply clear changes by themselves.
+
+**Waitlists.** The checker changes a status itself when all of this is true:
+
+- A read found a change and wrote a suggestion. This first read never applies.
+- A later read, at least **12 hours** after the first, found the same change.
+- The AI's quote is in the page text, and its confidence is **0.9** or more.
+- A person did not set this same change back in the last **30 days**.
+- The waitlist is published and still has the status the suggestion started
+  from. The database function checks this again under a row lock.
+
+What happens then:
+
+- The status and the "last checked" date change.
+- The public note is replaced by a dated line with the quote, for example:
+  `An automatic check of the provider's page set this status to Closed on
+  December 27, 2026. The page said: "..." Check the official page before you
+  rely on this.` The old note described the old status. It is kept in
+  `waitlist_status_suggestions.previous_public_notes`.
+- People who follow the list get the alert email when a list opens, the same
+  as after an approval by a person.
+- The admins get one email that lists what changed. It asks for nothing.
+- The log row has the action `suggested` and the reason `auto_applied`.
+- The change is listed in the admin under **Review queue → Changed
+  automatically** for 30 days.
+
+A change the checker is less sure about stays a suggestion. You can approve or
+reject it, or ignore it. A suggestion that the checker does not see again for
+14 days is closed (`expired`).
+
+**If an automatic change is wrong:** open the waitlist in the admin, set the
+status back and fix the note. The checker sees that a person set it back and
+does not make the same change again for 30 days. It keeps a suggestion instead.
+
+**Resources.**
+
+- **The page still matches:** the listing's "last verified" date is set to the
+  day the page was read. No click.
+- **A change with a quote for every field** (description, who qualifies, cost,
+  public note, phone, how to apply, referral) is applied. These are the same
+  fields and the same checks as the Accept button. A new phone number is
+  applied only when its digits are on the page.
+- **"Not sure" results** are no longer put in the list. The attempt is still
+  logged. The listing keeps its old date, so the public page shows honestly
+  that nobody confirmed it.
+- **Not automatic:** a closure notice and a change of service area. They wait
+  in **Resources → Changes to review**. A change that a person dismissed is
+  never applied.
+
+The rules for waitlists are in
+`supabase/functions/_shared/waitlistAutoApply.ts`. The rules for resources are
+in `complete_resource_source_check()` in migration 0037.
+
+### The risk, said plainly
+
+The AI can read a page wrong. Two reads on different days, a quote that must be
+on the page and the confidence limit make this rare, not impossible. A wrong
+"open" sends followers an email about a list that is closed. The email and the
+public note both point to the official page. Every automatic change is recorded
+and can be set back.
+
+### Switch it off or on
+
+SQL editor in Supabase. `false` goes back to review by a person:
+
+```sql
+update public.checker_automation set waitlist_auto_apply = false, updated_at = now();
+update public.checker_automation set resource_auto_apply = false, updated_at = now();
+-- See the switch.
+select * from public.checker_automation;
+```
+
+### See what was changed automatically
+
+```sql
+select w.housing_authority, w.program_name, s.previous_status, s.suggested_status,
+       s.reviewed_at, s.evidence, s.previous_public_notes
+  from public.waitlist_status_suggestions s
+  join public.waitlists w on w.id = s.waitlist_id
+ where s.auto_applied
+ order by s.reviewed_at desc;
+
+select resource_name, before_fields, proposed_fields, evidence, resolved_at
+  from public.resource_source_findings
+ where auto_applied
+ order by resolved_at desc;
+```
+
+### Steps for 0037
+
+1. Apply migration `0037_checker_auto_apply.sql` in the SQL editor. It changes
+   no waitlist status and sends no email. It does a one-time clean-up: every
+   listing under "Page still matches" gets its date, and every waiting "not
+   sure" finding is closed. It is safe to run twice.
+2. Deploy the three functions. This must come after step 1.
+
+   ```bash
+   supabase functions deploy check-waitlist-status --no-verify-jwt
+   supabase functions deploy check-resource-sources --no-verify-jwt
+   supabase functions deploy checker-health --no-verify-jwt
+   ```
+
+3. Release the website (normal Netlify release) for the "Changed
+   automatically" list.
+4. Check the next day: suggestions that waited are applied when the checker
+   reads their page again and still finds the same change.
+
+Rollback: set both switches to `false`. The functions then work as before
+0037. The daily email about waiting items does not come back; that rule was
+removed from `checkerHealth.ts`.
 
 ## What the admin sees
 
@@ -151,7 +270,7 @@ text. At the next check:
 
 "Last checked" only moves when the detected status equals the recorded status,
 as before. A possible status change is never reused. It always comes from a
-real AI read and still waits for review.
+real AI read. It is applied only under the rules of "Automatic changes" above.
 
 Unchanged pages are confirmed even while the AI service is down.
 

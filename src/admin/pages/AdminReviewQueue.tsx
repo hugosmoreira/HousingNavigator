@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { AlertTriangle, CheckCircle2, ExternalLink, RefreshCw, XCircle } from 'lucide-react';
 import { readAllPages } from '../../lib/readAllPages';
 import { requireSupabase } from '../../lib/supabaseClient';
@@ -12,12 +13,27 @@ import type { WaitlistStatus } from '../../types';
 /**
  * Review queue for the automated status checker (migration 0012).
  *
- * The checker never publishes anything on its own: every detected status
- * change lands here as a PENDING suggestion. Approving calls the
- * `review_waitlist_suggestion` RPC, which applies the change to the
- * waitlist — firing the existing subscriber-alert pipeline exactly as a
- * manual edit would. Rejecting just dismisses the suggestion.
+ * Every detected status change lands here as a PENDING suggestion.
+ * Approving calls the `review_waitlist_suggestion` RPC, which applies the
+ * change to the waitlist — firing the existing subscriber-alert pipeline
+ * exactly as a manual edit would. Rejecting just dismisses the suggestion.
+ *
+ * Since migration 0037 the checker applies a suggestion itself when a second
+ * read, at least half a day later, finds the same change with a quote from
+ * the page. Those changes are listed under "Changed automatically".
  */
+
+interface AutoChangeRow {
+  id: string;
+  waitlist_id: string;
+  previous_status: WaitlistStatus;
+  suggested_status: WaitlistStatus;
+  evidence: string | null;
+  checked_url: string | null;
+  reviewed_at: string | null;
+}
+
+const AUTO_CHANGE_DAYS = 30;
 
 interface SuggestionRow {
   id: string;
@@ -63,6 +79,7 @@ function formatWhen(iso: string): string {
 
 export default function AdminReviewQueue() {
   const [suggestions, setSuggestions] = useState<SuggestionRow[]>([]);
+  const [autoChanges, setAutoChanges] = useState<AutoChangeRow[]>([]);
   const [problems, setProblems] = useState<ProblemCheck[]>([]);
   const [names, setNames] = useState<Record<string, WaitlistName>>({});
   const [loading, setLoading] = useState(true);
@@ -107,6 +124,19 @@ export default function AdminReviewQueue() {
       setSuggestions(sugs);
       setProblems(probs);
       setNames(nameMap);
+
+      // What the checker changed by itself. Before migration 0037 the column
+      // does not exist; then the list is empty and the page works as before.
+      const since = new Date(Date.now() - AUTO_CHANGE_DAYS * 86_400_000).toISOString();
+      const { data: auto, error: autoError } = await client
+        .from('waitlist_status_suggestions')
+        .select('id, waitlist_id, previous_status, suggested_status, evidence, checked_url, reviewed_at')
+        .eq('status', 'approved')
+        .eq('auto_applied', true)
+        .gte('reviewed_at', since)
+        .order('reviewed_at', { ascending: false })
+        .limit(50);
+      setAutoChanges(autoError ? [] : ((auto ?? []) as AutoChangeRow[]));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load review queue');
     } finally {
@@ -231,8 +261,10 @@ export default function AdminReviewQueue() {
       </div>
       <p className="text-sm text-on-surface-variant mb-6 max-w-2xl">
         The automated checker reads each waitlist&apos;s source page about once a day.
-        Detected status changes wait here — nothing goes public and no subscriber is
-        emailed until you approve it.
+        When two reads, at least half a day apart, find the same change with a quote
+        from the page, the checker updates the status itself. You do not need to
+        approve anything. Changes it is less sure about wait here and close by
+        themselves after two weeks.
       </p>
 
       {error && (
@@ -332,6 +364,47 @@ export default function AdminReviewQueue() {
             );
           })}
         </ul>
+      )}
+
+      {autoChanges.length > 0 && (
+        <section className="mt-10">
+          <h2 className="text-lg font-headline font-bold tracking-tight mb-1 flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-green-700" /> Changed automatically
+          </h2>
+          <p className="text-sm text-on-surface-variant mb-4">
+            The last {AUTO_CHANGE_DAYS} days. If a change is wrong, open the waitlist and set the
+            status back. The checker will not make the same change again for 30 days.
+          </p>
+          <ul className="divide-y divide-surface-container-highest rounded-2xl border border-surface-container-highest bg-surface-container-lowest">
+            {autoChanges.map((change) => (
+              <li key={change.id} className="px-4 py-3 text-sm">
+                <div className="flex items-center justify-between gap-3 flex-wrap">
+                  <span className="font-medium text-on-surface">{waitlistLabel(change.waitlist_id)}</span>
+                  <span className="text-xs text-on-surface-variant whitespace-nowrap">
+                    {change.reviewed_at ? formatWhen(change.reviewed_at) : ''}
+                  </span>
+                </div>
+                <div className="mt-0.5 text-on-surface">
+                  {WAITLIST_STATUS_LABEL[change.previous_status] ?? change.previous_status} to{' '}
+                  <strong>{WAITLIST_STATUS_LABEL[change.suggested_status] ?? change.suggested_status}</strong>
+                </div>
+                {change.evidence && (
+                  <div className="mt-0.5 text-on-surface-variant">The page said: &ldquo;{change.evidence}&rdquo;</div>
+                )}
+                <div className="mt-1 flex items-center gap-4 flex-wrap">
+                  <Link to={`/admin/waitlists/${change.waitlist_id}/edit`} className="font-semibold text-primary hover:underline">
+                    Open the waitlist
+                  </Link>
+                  {change.checked_url && (
+                    <a href={change.checked_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-semibold text-primary hover:underline">
+                      View page <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       <section className="mt-10">

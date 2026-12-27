@@ -454,4 +454,178 @@ await test('the service role stores the page hash; admins read it; nobody else r
   await rejects(()=>asRole('anon','',()=>rows('select page_hash from waitlist_status_suggestions')),/permission denied/i,'anon');
   await rejects(()=>asRole('authenticated',adminId,()=>db.query("update waitlist_status_suggestions set page_hash='x'")),/permission denied/i,'admins do not write it');
 });
+// ---------- 8. migration 0037: the checkers apply clear changes by themselves ----------
+// As after 0002 (public note) and 0016 (the service role updates listings).
+await db.exec('alter table public.waitlists add column if not exists public_notes text');
+const finding=(n,kind,{reviewOnly=true,proposed={},evidence={},fingerprint='f-'+n+'-'+kind,resolution='pending'}={})=>db.query(
+  `insert into resource_source_findings(resource_id,resource_name,fingerprint,kind,review_only,source_url,base_updated_at,before_fields,proposed_fields,evidence,summary,resolution)
+   select r.id,r.name,$2,$3,$4,'https://provider.example/x',r.updated_at,'{}'::jsonb,$5::jsonb,$6::jsonb,'summary',$7 from resources r where r.id=$1`,
+  [id(n),fingerprint,kind,reviewOnly,JSON.stringify(proposed),JSON.stringify(evidence),resolution]);
+const release=(n)=>db.query('update resource_source_states set retry_after=null,lease_until=null,lease_token=null where resource_id=$1',[id(n)]);
+const changed=(n,proposed,{reviewOnly=false,kind='changes',fingerprint='auto-'+n,evidence=null}={})=>complete(n,{
+  status:'changed',kind,review_only:reviewOnly,fingerprint,source_url:'https://provider.example/'+n,source_hash:'h'+n,resource_signature:'s'+n,
+  before_fields:{},proposed_fields:proposed,summary:'Changed.',
+  evidence:evidence??{identity:'Resource '+n,...Object.fromEntries(Object.keys(proposed).map((key)=>[key,'A quote for '+key]))},
+});
+const suggest=async(key,{from='closed',to='open',verified=true,evidence='Applications are open.',ageDays=0,note='Old note.',published=true}={})=>{
+  await addWaitlist(key,{published});
+  await db.query('update waitlists set status=$2,public_notes=$3,check_failures=2 where id=$1',[key,from,note]);
+  return scalar(`insert into waitlist_status_suggestions(waitlist_id,previous_status,suggested_status,evidence,evidence_verified,updated_at)
+    values($1,$2,$3,$4,$5,now()-make_interval(days=>$6::int)) returning id`,[key,from,to,evidence,verified,ageDays]);
+};
+const apply=(suggestionId,note='New note.')=>asRole('service_role','',()=>scalar('select auto_apply_waitlist_suggestion($1,$2)',[suggestionId,note]));
+
+// Waiting items from before the migration: a listing whose page still matches, a "not sure" finding, a closure.
+await addResource(901); await setState(901,{daysAgo:1});
+await addResource(902); await setState(902,{daysAgo:1,status:'uncertain'}); await finding(902,'uncertain');
+await addResource(903); await setState(903,{daysAgo:1,status:'changed'}); await finding(903,'closure',{evidence:{closure:'This program has closed.'}});
+const statusesBefore=await rows('select id,status from waitlists order by id');
+
+await test('migration 0037 applies, twice, and changes no waitlist status',async()=>{
+  await db.exec(read('0037_checker_auto_apply.sql'));
+  await db.exec(read('0037_checker_auto_apply.sql'));
+  assert.deepEqual(await rows('select id,status from waitlists order by id'),statusesBefore);
+  assert.deepEqual(await rows('select waitlist_auto_apply,resource_auto_apply from checker_automation'),[{waitlist_auto_apply:true,resource_auto_apply:true}]);
+  assert.equal(await scalar("select count(*)::int from waitlist_status_suggestions where status='pending' and agreeing_since is null"),0,'waiting suggestions start their clock');
+  assert.equal(await scalar("select count(*)::int from pg_constraint where conrelid='public.waitlist_status_suggestions'::regclass and contype='c' and pg_get_constraintdef(oid) like '%superseded%'"),1);
+});
+await test('the clean-up dates listings whose page still matches, closes "not sure" findings and keeps a closure',async()=>{
+  assert.equal(day(await scalar('select last_verified from resources where id=$1',[id(901)])),await daysBefore(1),'the day the page was read');
+  assert.equal(await scalar("select resolution from resource_source_findings where resource_id=$1",[id(902)]),'superseded');
+  assert.equal(await scalar("select resolution from resource_source_findings where resource_id=$1",[id(903)]),'pending');
+  assert.equal(await scalar('select last_verified from resources where id=$1',[id(903)]),null,'a listing with a closure notice gets no date');
+  const report=await asRole('service_role','',()=>scalar('select checker_health_report()'));
+  assert.equal(report.review.page_still_matches,0);
+});
+await test('only admins read the switch, and only the database owner changes it',async()=>{
+  assert.equal((await asRole('authenticated',adminId,()=>rows('select * from checker_automation'))).length,1);
+  assert.equal((await asRole('authenticated',userId,()=>rows('select * from checker_automation'))).length,0);
+  await rejects(()=>asRole('anon','',()=>rows('select * from checker_automation')),/permission denied/i,'anon');
+  await rejects(()=>asRole('authenticated',adminId,()=>db.query('update checker_automation set waitlist_auto_apply=false')),/permission denied/i,'admin update');
+  await rejects(()=>asRole('service_role','',()=>db.query('update checker_automation set waitlist_auto_apply=false')),/permission denied/i,'service role update');
+  await rejects(()=>db.query('insert into checker_automation(id) values(false)'),/check constraint/i,'one row only');
+});
+await test('the checker applies a waitlist change: status, date, new note, old note kept',async()=>{
+  const s=await suggest('auto-open');
+  assert.equal(await apply(s,'  New note.  '),'applied');
+  const w=(await rows("select status,last_checked,public_notes,check_failures from waitlists where id='auto-open'"))[0];
+  assert.deepEqual({...w,last_checked:day(w.last_checked)},{status:'open',last_checked:today,public_notes:'New note.',check_failures:0});
+  const row=(await rows('select status,auto_applied,previous_public_notes,reviewed_by,reviewed_at from waitlist_status_suggestions where id=$1',[s]))[0];
+  assert.equal(row.status,'approved'); assert.equal(row.auto_applied,true); assert.equal(row.previous_public_notes,'Old note.');
+  assert.equal(row.reviewed_by,null); assert.ok(row.reviewed_at);
+  assert.equal(await apply(s),'not_pending','a second call does nothing');
+});
+await test('an empty note keeps the old public note',async()=>{
+  const s=await suggest('auto-nonote',{from:'open',to:'closed'});
+  assert.equal(await apply(s,'   '),'applied');
+  assert.equal(await scalar("select public_notes from waitlists where id='auto-nonote'"),'Old note.');
+});
+await test('it refuses a change that no longer fits, and changes nothing',async()=>{
+  const edited=await suggest('auto-edited');
+  await db.query("update waitlists set status='limited' where id='auto-edited'");   // a person edited the status meanwhile
+  assert.equal(await apply(edited),'stale');
+  assert.equal(await apply(await suggest('auto-unverified',{verified:false})),'stale');
+  assert.equal(await apply(await suggest('auto-noquote',{evidence:'  '})),'stale');
+  assert.equal(await apply(await suggest('auto-unpublished',{published:false})),'stale');
+  assert.equal(await apply(await suggest('auto-unknown',{from:'open',to:'unknown'})),'stale');
+  assert.equal(await apply('99999999-0000-4000-8000-000000000000'),'not_pending');
+  assert.deepEqual((await rows("select id,status,public_notes from waitlists where id like 'auto-%' and id not in ('auto-open','auto-nonote') order by id")),[
+    {id:'auto-edited',status:'limited',public_notes:'Old note.'},{id:'auto-noquote',status:'closed',public_notes:'Old note.'},
+    {id:'auto-unknown',status:'open',public_notes:'Old note.'},{id:'auto-unpublished',status:'closed',public_notes:'Old note.'},
+    {id:'auto-unverified',status:'closed',public_notes:'Old note.'}]);
+  assert.equal(await scalar("select count(*)::int from waitlist_status_suggestions where waitlist_id like 'auto-%' and status='pending'"),5);
+});
+await test('only the service role can apply or expire; a person keeps the review function',async()=>{
+  const s=await suggest('auto-roles');
+  for(const [role,user] of [['anon',''],['authenticated',userId],['authenticated',adminId]]){
+    await rejects(()=>asRole(role,user,()=>scalar('select auto_apply_waitlist_suggestion($1,$2)',[s,'x'])),/permission denied/i,role+' apply');
+    await rejects(()=>asRole(role,user,()=>scalar('select expire_stale_waitlist_suggestions(14)')),/permission denied/i,role+' expire');
+  }
+  await asRole('authenticated',adminId,()=>scalar('select (review_waitlist_suggestion($1,false)).status',[s]));
+  assert.equal(await scalar('select status from waitlist_status_suggestions where id=$1',[s]),'rejected');
+});
+await test('with the switch off nothing is applied',async()=>{
+  const s=await suggest('auto-off');
+  await db.query('update checker_automation set waitlist_auto_apply=false');
+  assert.equal(await apply(s),'off');
+  assert.equal(await scalar("select status from waitlists where id='auto-off'"),'closed');
+  await db.query('update checker_automation set waitlist_auto_apply=true');
+  assert.equal(await apply(s),'applied');
+});
+await test('a suggestion not seen for 14 days is closed; a newer one stays',async()=>{
+  const oldOne=await suggest('auto-old',{ageDays:15});
+  const fresh=await suggest('auto-fresh',{ageDays:13});
+  const before=await scalar("select count(*)::int from waitlist_status_suggestions where status='pending' and updated_at<now()-interval '14 days'");
+  assert.equal(await asRole('service_role','',()=>scalar('select expire_stale_waitlist_suggestions(14)')),before);
+  assert.equal(await scalar('select status from waitlist_status_suggestions where id=$1',[oldOne]),'expired');
+  assert.equal(await scalar('select status from waitlist_status_suggestions where id=$1',[fresh]),'pending');
+  assert.equal(await scalar("select status from waitlists where id='auto-old'"),'closed','expiring changes no status');
+});
+
+await test('a page that still matches sets the date of the listing without a click',async()=>{
+  await addResource(910,{lastVerified:await daysBefore(40)});
+  assert.equal(await complete(910,{status:'unchanged',source_hash:'h',resource_signature:'s'}),'unchanged');
+  assert.equal(day(await scalar('select last_verified from resources where id=$1',[id(910)])),today);
+  assert.equal(await scalar('select s.checked_resource_updated_at=r.updated_at from resources r join resource_source_states s on s.resource_id=r.id where r.id=$1',[id(910)]),true);
+  assert.equal((await asRole('authenticated',adminId,()=>rows('select * from resource_checks_awaiting_confirmation()'))).filter((r)=>r.resource_id===id(910)).length,0);
+  // Not published: no date.
+  await addResource(911,{published:false});
+  await complete(911,{status:'unchanged',source_hash:'h',resource_signature:'s'});
+  assert.equal(await scalar('select last_verified from resources where id=$1',[id(911)]),null);
+});
+await test('a change with a quote for every field is applied and recorded',async()=>{
+  await addResource(920);
+  await db.query("update resources set phone='503-555-0100',description='Old text.' where id=$1",[id(920)]);
+  assert.equal(await changed(920,{phone:'503-555-0142',referral_required:true}),'auto_applied');
+  const r=(await rows('select phone,description,referral_required,last_verified from resources where id=$1',[id(920)]))[0];
+  assert.deepEqual(r,{phone:'503-555-0142',description:'Old text.',referral_required:true,last_verified:null});
+  const f=(await rows('select resolution,auto_applied,resolved_by,before_fields from resource_source_findings where resource_id=$1',[id(920)]))[0];
+  assert.equal(f.resolution,'accepted'); assert.equal(f.auto_applied,true); assert.equal(f.resolved_by,null);
+  const s=(await rows('select resource_signature,last_status,last_confirmed_at from resource_source_states where resource_id=$1',[id(920)]))[0];
+  assert.equal(s.resource_signature,null,'the next check compares again'); assert.equal(s.last_status,'changed'); assert.ok(s.last_confirmed_at);
+});
+await test('a closure, a service area change, a missing quote or a forbidden field waits for a person',async()=>{
+  await addResource(930); await addResource(931); await addResource(932); await addResource(933); await addResource(934);
+  assert.equal(await changed(930,{},{kind:'closure',reviewOnly:true,evidence:{closure:'This program has closed.'}}),'needs_review');
+  assert.equal(await changed(931,{phone:'503-555-0142'},{reviewOnly:true}),'needs_review');
+  assert.equal(await changed(932,{phone:'503-555-0142'},{evidence:{identity:'Resource 932'}}),'needs_review');
+  assert.equal(await changed(933,{published:'false'}),'needs_review');
+  assert.equal(await changed(934,{application_method:'send_password'}),'needs_review');
+  assert.equal(await scalar("select count(*)::int from resource_source_findings where resource_id=any($1) and resolution='pending' and not auto_applied",[[930,931,932,933,934].map(id)]),5);
+  assert.equal(await scalar('select count(*)::int from resources where id=any($1) and (phone is not null or not published)',[[930,931,932,933,934].map(id)]),0);
+});
+await test('a change that a person dismissed is not applied when it is seen again',async()=>{
+  await addResource(940);
+  await db.query('update checker_automation set resource_auto_apply=false');
+  assert.equal(await changed(940,{phone:'503-555-0142'}),'needs_review','switch off: as before 0037');
+  assert.equal(await scalar('select phone from resources where id=$1',[id(940)]),null);
+  const findingId=await scalar('select id from resource_source_findings where resource_id=$1',[id(940)]);
+  await asRole('authenticated',adminId,()=>scalar("select resolve_resource_source_finding($1,'dismiss',null)",[findingId]));
+  await db.query('update checker_automation set resource_auto_apply=true');
+  await release(940);
+  assert.equal(await changed(940,{phone:'503-555-0142'}),'already_reviewed');
+  assert.equal(await scalar('select phone from resources where id=$1',[id(940)]),null);
+});
+await test('"not sure" is logged, but it is not put in the review list',async()=>{
+  await addResource(950);
+  await finding(950,'uncertain',{fingerprint:'older-uncertain'});
+  await finding(950,'closure',{fingerprint:'waiting-closure',evidence:{closure:'Closed.'}});
+  const result={status:'uncertain',kind:'uncertain',review_only:true,fingerprint:'u-950',source_url:'https://provider.example/950',source_hash:'h',resource_signature:'s',before_fields:{},proposed_fields:{},evidence:{},summary:'Not sure.'};
+  assert.equal(await complete(950,result),'needs_review','the closure still waits');
+  assert.deepEqual(await rows('select fingerprint,resolution from resource_source_findings where resource_id=$1 order by fingerprint',[id(950)]),[
+    {fingerprint:'older-uncertain',resolution:'superseded'},{fingerprint:'waiting-closure',resolution:'pending'}]);
+  await addResource(951);
+  assert.equal(await complete(951,result),'uncertain');
+  assert.equal(await scalar('select count(*)::int from resource_source_findings where resource_id=$1',[id(951)]),0);
+  assert.equal(await scalar("select count(*)::int from resource_source_attempts where resource_id=$1 and outcome='uncertain'",[id(951)]),1);
+  assert.equal(await scalar('select last_verified from resources where id=$1',[id(951)]),null,'no date without a clear result');
+});
+await test('with the resource switch off, a matching page waits for the click again',async()=>{
+  await db.query('update checker_automation set resource_auto_apply=false');
+  await addResource(960);
+  assert.equal(await complete(960,{status:'unchanged',source_hash:'h',resource_signature:'s'}),'unchanged');
+  assert.equal(await scalar('select last_verified from resources where id=$1',[id(960)]),null);
+  assert.equal((await asRole('authenticated',adminId,()=>rows('select * from resource_checks_awaiting_confirmation()'))).filter((r)=>r.resource_id===id(960)).length,1);
+  await db.query('update checker_automation set resource_auto_apply=true');
+});
 console.log(passed+' checker health database tests passed');

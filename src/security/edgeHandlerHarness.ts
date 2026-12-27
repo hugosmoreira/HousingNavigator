@@ -28,6 +28,9 @@ export function fakeDatabase(initial: Record<string, Row[]> = {}) {
     claim_waitlist_alert_send: { data: true, error: null },
     // Migration 0032: the newest AI service problem. Null means scheduled runs do not wait.
     checker_last_ai_problem: { data: null, error: null },
+    // Migration 0037: the checker applies a waitlist change itself, and closes old suggestions.
+    auto_apply_waitlist_suggestion: { data: 'applied', error: null },
+    expire_stale_waitlist_suggestions: { data: 0, error: null },
   };
   const client = {
     auth: {

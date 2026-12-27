@@ -52,6 +52,7 @@ export const CHECK_REASON_LABELS: Record<string, string> = {
   page_unchanged: 'The page did not change. No AI call was needed.',
   rejected_before: 'A person already rejected this change for the same page text.',
   quote_not_found: 'The AI answered, but its quote is not in the page text. The answer was not used.',
+  auto_applied: 'The checker changed the status itself. Two reads, at least half a day apart, found the same change.',
   // Older log rows have no reason. They only have the action or outcome name.
   confirmed: 'The status was confirmed.',
   suggested: 'A possible status change was found.',
