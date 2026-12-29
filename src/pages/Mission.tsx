@@ -1,4 +1,5 @@
 import { Heart, Search, Eye, MapPin } from 'lucide-react';
+import { OPERATOR_DESCRIPTION, OPERATOR_NAME, OPERATOR_URL } from '../lib/operator';
 
 export default function Mission() {
   return (
@@ -81,6 +82,27 @@ export default function Mission() {
             </p>
           </div>
         </div>
+
+        <section className="mt-6 bg-surface-container-lowest border border-surface-container-highest rounded-2xl p-8 lg:p-10">
+          <h2 className="text-xl font-headline font-bold text-on-surface mb-3">Who runs Housing Navigator</h2>
+          <div className="space-y-3 text-on-surface-variant leading-relaxed">
+            <p>
+              Housing Navigator is a product of{' '}
+              <a
+                href={OPERATOR_URL}
+                target="_blank"
+                rel="noreferrer noopener"
+                className="font-semibold text-primary underline underline-offset-2 hover:text-primary-dim focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                {OPERATOR_NAME}
+              </a>
+              , {OPERATOR_DESCRIPTION}.
+            </p>
+            <p>
+              We are not a government agency and we are not a housing provider. The site is free to use, and it costs nothing to be listed.
+            </p>
+          </div>
+        </section>
       </div>
     </div>
   );
