@@ -1,12 +1,14 @@
 import {
   BookOpen,
   AlertTriangle,
+  Building2,
   ExternalLink,
   ClipboardCheck,
   Scale,
 } from 'lucide-react';
+import { OPERATOR_DESCRIPTION, OPERATOR_NAME, OPERATOR_URL } from '../lib/operator';
 
-const LAST_UPDATED = 'September 19, 2026';
+const LAST_UPDATED = 'December 29, 2026';
 
 export default function Terms() {
   return (
@@ -27,6 +29,28 @@ export default function Terms() {
             Last updated · {LAST_UPDATED}
           </p>
         </header>
+
+        <Section
+          icon={<Building2 className="w-5 h-5" />}
+          title="Who runs this site"
+        >
+          <p>
+            Housing Navigator is a product of{' '}
+            <a
+              href={OPERATOR_URL}
+              target="_blank"
+              rel="noreferrer noopener"
+              className="font-semibold text-primary underline underline-offset-2 hover:text-primary-dim focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
+              {OPERATOR_NAME}
+            </a>
+            , {OPERATOR_DESCRIPTION}.
+          </p>
+          <p>
+            We are not a government agency and we are not a housing provider.
+            The site is free to use.
+          </p>
+        </Section>
 
         <Section
           icon={<BookOpen className="w-5 h-5" />}

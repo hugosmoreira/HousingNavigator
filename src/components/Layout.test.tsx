@@ -74,12 +74,23 @@ describe('top navigation', () => {
     expect(current[0]).toContain('href="/waitlist/"');
   });
 
+  it('names the company that runs the site in the footer', () => {
+    const footer = section(render(), 'footer');
+    expect(footer.replace(/<[^>]+>/g, '').replace(/<!-- -->/g, '')).toContain(
+      'A product of Web Studio Labs LLC.',
+    );
+    expect(footer).toMatch(
+      /<a href="https:\/\/webstudiolabs\.com\/" target="_blank" rel="noreferrer noopener"/,
+    );
+  });
+
   it('links About from the footer', () => {
-    expect(links(section(render(), 'footer'))[0]).toEqual(['/mission/', 'About']);
+    expect(links(section(render(), 'footer'))[1]).toEqual(['/mission/', 'About']);
   });
 
   it('links the Oregon county index from the footer', () => {
     expect(links(section(render(), 'footer'))).toEqual([
+      ['https://webstudiolabs.com/', 'Web Studio Labs LLC'],
       ['/mission/', 'About'],
       ['/housing-help/oregon/', 'Oregon counties'],
       ['/privacy/', 'Privacy Policy'],

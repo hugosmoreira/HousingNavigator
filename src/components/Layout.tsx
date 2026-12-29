@@ -3,6 +3,7 @@ import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Bell, Home, LayoutDashboard, LogIn, LogOut, Menu, X } from 'lucide-react';
 import { usePublicAuth } from '../auth/PublicAuthContext';
 import AccountMenu from './AccountMenu';
+import { OPERATOR_NAME, OPERATOR_URL } from '../lib/operator';
 
 // Build-time constant (vite.config.ts) so prerendered HTML and the hydrated
 // page always agree. The fallback covers code run outside Vite.
@@ -238,6 +239,18 @@ export default function Layout() {
             <span className="font-headline font-bold text-on-surface text-lg tracking-tight">Housing Navigator</span>
             <p className="text-on-surface-variant font-body text-sm leading-relaxed text-center md:text-left">
               © {FOOTER_YEAR} Housing Navigator. Empowering communities through stable housing.
+            </p>
+            <p className="text-on-surface-variant font-body text-sm leading-relaxed text-center md:text-left">
+              A product of{' '}
+              <a
+                href={OPERATOR_URL}
+                target="_blank"
+                rel="noreferrer noopener"
+                className="font-medium underline underline-offset-2 hover:text-primary transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                {OPERATOR_NAME}
+              </a>
+              .
             </p>
           </div>
           <div className="flex flex-wrap justify-center gap-8">
