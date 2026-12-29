@@ -21,6 +21,7 @@ describe('release-check configuration', () => {
       'node scripts/testWaitlistSecurityDatabase.mjs',
       'node scripts/testWaitlistServedCountiesDatabase.mjs',
       'node scripts/testAffordablePropertyLocationsDatabase.mjs',
+      'node scripts/testAccountDeletionDatabase.mjs',
     ]);
   });
 
@@ -52,6 +53,7 @@ describe('release-check configuration', () => {
       'testWaitlistSecurityDatabase.mjs',
       'testWaitlistServedCountiesDatabase.mjs',
       'testAffordablePropertyLocationsDatabase.mjs',
+      'testAccountDeletionDatabase.mjs',
     ]) {
       const source = read('scripts/' + file);
       expect(source).toContain("from '@electric-sql/pglite'");

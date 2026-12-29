@@ -23,6 +23,7 @@ export interface PublicPageComponents {
   Accessibility: ComponentType;
   Contact: ComponentType;
   ForOrganizations: ComponentType;
+  DeleteAccount: ComponentType;
   NotFound: ComponentType;
 }
 
@@ -74,6 +75,7 @@ export default function AppRoutes({
     Accessibility,
     Contact,
     ForOrganizations,
+    DeleteAccount,
     NotFound,
   } = publicPages;
 
@@ -106,6 +108,7 @@ export default function AppRoutes({
           <Route path="accessibility" element={<DeferredRoute><Accessibility /></DeferredRoute>} />
           <Route path="contact" element={<DeferredRoute><Contact /></DeferredRoute>} />
           <Route path="for-organizations" element={<DeferredRoute><ForOrganizations /></DeferredRoute>} />
+          <Route path="delete-account" element={<DeferredRoute><DeleteAccount /></DeferredRoute>} />
           <Route path="map" element={<DeferredRoute><MapExplorer /></DeferredRoute>} />
           <Route path="login" element={<DeferredRoute><LoginRoute /></DeferredRoute>} />
           <Route path="signup" element={<DeferredRoute><Signup /></DeferredRoute>} />

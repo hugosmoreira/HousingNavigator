@@ -14,6 +14,7 @@ import Help from './pages/Help';
 import Accessibility from './pages/Accessibility';
 import Contact from './pages/Contact';
 import ForOrganizations from './pages/ForOrganizations';
+import DeleteAccount from './pages/DeleteAccount';
 import NotFound from './pages/NotFound';
 
 const publicPages: PublicPageComponents = {
@@ -32,6 +33,7 @@ const publicPages: PublicPageComponents = {
   Accessibility,
   Contact,
   ForOrganizations,
+  DeleteAccount,
   NotFound,
 };
 

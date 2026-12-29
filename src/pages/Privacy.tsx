@@ -98,6 +98,14 @@ export default function Privacy() {
             is needed only for personal features such as saving resources,
             following waitlists, and managing notifications.
           </p>
+          <p>
+            You can delete your account at any time: in the app, in your
+            dashboard on this website, or by email.{' '}
+            <Link className="text-primary font-semibold hover:underline" to="/delete-account/">
+              Delete your account
+            </Link>{' '}
+            says how, what is deleted and what is kept.
+          </p>
         </Section>
 
         <Section

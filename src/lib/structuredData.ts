@@ -43,6 +43,7 @@ const PAGE_LABELS: Record<string, string> = {
   '/accessibility': 'Accessibility',
   '/contact': 'Contact',
   '/for-organizations': 'For organizations',
+  '/delete-account': 'Delete your account',
   '/privacy': 'Privacy policy',
   '/terms': 'Terms of service',
 };

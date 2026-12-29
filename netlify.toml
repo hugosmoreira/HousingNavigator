@@ -85,6 +85,11 @@
   status = 200
 
 [[redirects]]
+  from = "/delete-account"
+  to = "/spa.html"
+  status = 200
+
+[[redirects]]
   from = "/login"
   to = "/spa.html"
   status = 200

@@ -3,6 +3,7 @@ import SavedResourcesPanel from './dashboard/SavedResourcesPanel';
 import WaitlistAlertsPanel from './dashboard/WaitlistAlertsPanel';
 import NotificationsPanel from './dashboard/NotificationsPanel';
 import NotificationSettingsPanel from './dashboard/NotificationSettingsPanel';
+import DeleteAccountPanel from './dashboard/DeleteAccountPanel';
 
 export default function Dashboard() {
   const { profile } = usePublicAuth();
@@ -39,6 +40,10 @@ export default function Dashboard() {
 
         <div className="mt-6">
           <NotificationSettingsPanel />
+        </div>
+
+        <div className="mt-6">
+          <DeleteAccountPanel />
         </div>
       </div>
     </div>
