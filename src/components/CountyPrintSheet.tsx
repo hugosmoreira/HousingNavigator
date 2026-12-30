@@ -6,7 +6,12 @@ import type { CountySheet, SheetLine } from '../utils/countySheet';
  * on paper (or in "Save as PDF"). Black text, no cards, phone numbers written
  * out. The day of printing is on it, because a sheet on a wall gets old.
  */
-export default function CountyPrintSheet({ sheet, printedOn }: { sheet: CountySheet; printedOn: string }) {
+export default function CountyPrintSheet({ sheet, printedOn, sponsorLine }: {
+  sheet: CountySheet;
+  printedOn: string;
+  /** "Free in Klamath County thanks to ...", when the county has a sponsor. */
+  sponsorLine?: string;
+}) {
   return (
     <div className="hidden print:block text-black text-[11pt] leading-snug" data-print-sheet>
       <p className="text-[9pt]">Housing Navigator · {sheet.pageAddress}</p>
@@ -68,6 +73,7 @@ export default function CountyPrintSheet({ sheet, printedOn }: { sheet: CountySh
         For the full list and today's status, go to <span className="font-bold">{sheet.pageAddress}</span>.
         Housing Navigator is a free public directory. It is not a housing provider and does not take applications.
       </p>
+      {sponsorLine && <p className="mt-1 text-[9pt] font-bold" data-print-sponsor>{sponsorLine}</p>}
     </div>
   );
 }
