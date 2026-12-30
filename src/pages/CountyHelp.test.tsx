@@ -59,6 +59,14 @@ beforeEach(() => {
 });
 
 describe('county page', () => {
+  it('names no sponsor in the saved page, also when the address asks for the sample', () => {
+    for (const path of ['/housing-help/baker-county/', '/housing-help/baker-county/?sponsor=sample']) {
+      const html = render(path);
+      expect(html).not.toContain('data-county-sponsor');
+      expect(html).not.toContain('thanks to');
+    }
+  });
+
   it('has one h1 and its sections in the agreed order', () => {
     const html = render('/housing-help/baker-county/');
     expect(headings(html, 'h1')).toEqual(['Housing help in Baker County']);

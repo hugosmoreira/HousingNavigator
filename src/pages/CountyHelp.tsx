@@ -1,12 +1,14 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import CountyPrintSheet from '../components/CountyPrintSheet';
+import CountySponsorLine from '../components/CountySponsorLine';
 import DirectoryCard from '../components/DirectoryCard';
 import PhoneLink from '../components/PhoneLink';
 import { countyLabel, countyPageText, neighbouringCountyPages, OREGON_INDEX_TEXT } from '../data/countyPageContent';
 import {
   COUNTY_PAGES, findCountyPage, isOregonIndexPath, OREGON_COUNTY_PAGES, OREGON_INDEX_PATH, type CountyPage,
 } from '../data/countyPages';
+import { countySponsor, sampleSponsor, sponsorText, type CountySponsor } from '../data/countySponsors';
 import { STATE_NAMES } from '../data/serviceAreas';
 import { useAffordableProperties } from '../hooks/useAffordableProperties';
 import { usePrograms } from '../hooks/usePrograms';
@@ -125,6 +127,12 @@ function CountyHelpPage({ page }: { page: CountyPage }) {
   const stateName = STATE_NAMES[page.state];
   const shownWaitlists = allWaitlists ? help.waitlists : help.waitlists.slice(0, WAITLIST_LIMIT);
   const neighbours = neighbouringCountyPages(page);
+  // A real sponsor is in the saved page. The sample is asked for in the address,
+  // which the saved page never has, so it is added only in the browser.
+  const { search } = useLocation();
+  const [sample, setSample] = useState<CountySponsor | null>(null);
+  useEffect(() => setSample(sampleSponsor(page, search)), [page, search]);
+  const sponsor = countySponsor(page) ?? sample;
   // The printed sheet exists only in the browser, so the saved page does not hold
   // every listing twice. The date is set again just before each print.
   const [printedOn, setPrintedOn] = useState<string | null>(null);
@@ -136,7 +144,8 @@ function CountyHelpPage({ page }: { page: CountyPage }) {
   }, []);
 
   return <>
-  {printedOn && <CountyPrintSheet sheet={countySheet(page, help)} printedOn={printedOn} />}
+  {printedOn && <CountyPrintSheet sheet={countySheet(page, help)} printedOn={printedOn}
+    sponsorLine={sponsor ? sponsorText(page, sponsor) : undefined} />}
   <div className="bg-surface min-h-[calc(100vh-80px)] print:hidden">
     <PageHeader heading={text.heading}>
       <p>
@@ -152,6 +161,7 @@ function CountyHelpPage({ page }: { page: CountyPage }) {
           Print a one-page sheet
         </button>
       </p>
+      {sponsor && <CountySponsorLine page={page} sponsor={sponsor} />}
     </PageHeader>
 
     <div className="max-w-6xl mx-auto px-5 sm:px-6 lg:px-12 py-2 lg:py-3 divide-y divide-surface-container-highest">
